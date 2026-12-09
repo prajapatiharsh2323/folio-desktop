@@ -477,6 +477,7 @@ export function ReaderScreen() {
   useEffect(() => {
     if (!isPdf || !pdfPrefs) return;
     void engineRef.current?.applyPdfPrefs?.(pdfPrefs);
+    void engineRef.current?.applyPrefs(pdfToReadingPrefs(pdfPrefs));
   }, [isPdf, pdfPrefs, engineRef]);
 
   useEffect(() => {
@@ -678,7 +679,7 @@ export function ReaderScreen() {
   useEffect(() => {
     if (!docId) return;
     prefsRef.current = prefs;
-    void engineRef.current?.applyPrefs(prefs);
+    if (!isPdf) void engineRef.current?.applyPrefs(prefs);
     const serialized = JSON.stringify(prefs);
     if (serialized === savedPrefsRef.current) return;
     const timer = setTimeout(() => {
@@ -686,7 +687,7 @@ export function ReaderScreen() {
       void savePrefs(prefs);
     }, 400);
     return () => clearTimeout(timer);
-  }, [prefs, docId, savePrefs, engineRef, prefsRef, savedPrefsRef]);
+  }, [prefs, docId, isPdf, savePrefs, engineRef, prefsRef, savedPrefsRef]);
 
   // Flush progress before the window goes away. `beforeunload` is not
   // guaranteed to finish async work in WebView2, so Tauri's close request is
@@ -775,6 +776,12 @@ export function ReaderScreen() {
   /** R13: Ctrl+=/−/0 size this book's text up, down, or back to default. */
   const adjustTextSize = useCallback(
     (action: TextSizeAction) => {
+      if (isPdf) {
+        if (action === "larger") void engineRef.current?.zoomBy?.(1);
+        else if (action === "smaller") void engineRef.current?.zoomBy?.(-1);
+        else void engineRef.current?.setZoom?.("fit-width");
+        return;
+      }
       const current = activePrefs.fontSize;
       const next =
         action === "reset"
@@ -784,7 +791,7 @@ export function ReaderScreen() {
       handlePrefsChange({ ...activePrefs, fontSize: next });
       showNavNotice(action === "reset" ? "Text size reset." : `Text size ${next}px.`);
     },
-    [activePrefs, handlePrefsChange, showNavNotice],
+    [isPdf, engineRef, activePrefs, handlePrefsChange, showNavNotice],
   );
 
   /** F9 5.2c: toggle the line-focus reading band (`L`). EPUB (reflowable)
@@ -1194,7 +1201,7 @@ export function ReaderScreen() {
 
       <div
         className="folio-reader__scrim"
-        style={{ opacity: scrimAlpha(activePrefs.brightness) }}
+        style={{ opacity: scrimAlpha(isPdf && pdfPrefs ? pdfPrefs.brightness : activePrefs.brightness) }}
         aria-hidden="true"
       />
 

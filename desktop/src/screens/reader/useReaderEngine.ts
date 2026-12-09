@@ -8,7 +8,7 @@ import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "reac
 import type { ReaderDoc } from "../../store/readerStore";
 import type { ReaderOpenRequest } from "../../store/routeStore";
 import type { ReadingPrefs, Annotation } from "../../model/types";
-import type { PdfReaderPrefs } from "../../model/formatPrefs";
+import { pdfToReadingPrefs, type PdfReaderPrefs } from "../../model/formatPrefs";
 import type { EpubPrefs } from "../../store/epubPrefs";
 import type {
   HighlightActivation,
@@ -326,6 +326,7 @@ export function useReaderEngine({
         if (cancelled) return;
         if (pdfPrefsRef.current && engine.applyPdfPrefs) {
           await engine.applyPdfPrefs(pdfPrefsRef.current);
+          await engine.applyPrefs(pdfToReadingPrefs(pdfPrefsRef.current));
         }
         if (epubPrefsRef.current && engine.applyEpubPrefs) {
           await engine.applyEpubPrefs(epubPrefsRef.current);
