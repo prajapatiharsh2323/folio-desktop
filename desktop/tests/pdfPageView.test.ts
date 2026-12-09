@@ -1,6 +1,8 @@
 // PdfPageView canvas queue (PDF plan §7.2) with a fake renderer — the queue
 // logic is DOM-only and must be testable without pdf.js.
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { PdfPageView, type PageRenderer, type PageTextFactory } from "../src/pdf/pdfPageView";
 import { layoutPages, type PageLayout } from "../src/pdf/pdfLayout";
 
@@ -378,5 +380,14 @@ describe("PdfPageView", () => {
     expect(attachedContainer!.className).toBe("folio-pdf-textlayer");
     expect(attachedContainer!.parentElement).toBe(box.text);
     view.destroy();
+  });
+
+  it("pins .folio-pdf-page canvas CSS size to 100% of pagebox (P0-2)", () => {
+    const css = readFileSync(resolve(__dirname, "../src/styles/pdf.css"), "utf8");
+    const match = css.match(/\.folio-pdf-page\s*\{([^}]*)\}/);
+    expect(match).not.toBeNull();
+    const block = match![1];
+    expect(block).toMatch(/width:\s*100%/);
+    expect(block).toMatch(/height:\s*100%/);
   });
 });
