@@ -324,7 +324,10 @@ export function ReaderScreen() {
     engineRef,
     resolveChapterId,
     showNavNotice,
-    clearSelection: () => setSelection(null),
+    clearSelection: () => {
+      setSelection(null);
+      engineRef.current?.clearSelection?.();
+    },
     theme,
   });
 
@@ -860,7 +863,10 @@ export function ReaderScreen() {
     goForward: goForwardInHistory,
     onTextSize: adjustTextSize,
     stepChapter,
-    clearSelection: () => setSelection(null),
+    clearSelection: () => {
+      setSelection(null);
+      engineRef.current?.clearSelection?.();
+    },
     ctxMenu,
     clearCtxMenu: () => setCtxMenu(null),
     setShortcutsGuideOpen,

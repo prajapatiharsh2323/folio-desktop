@@ -79,6 +79,7 @@ export class PdfEngine implements ReaderEngine {
   private lastWheelTurn = 0;
   private panMode = false;
   private panStart: { x: number; y: number; left: number; top: number } | null = null;
+  private pointerDownPos: { x: number; y: number } | null = null;
   private lastLocator: ReaderLocator | null = null;
   private selectionTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSelectionKey: string | null = null;
@@ -194,7 +195,10 @@ export class PdfEngine implements ReaderEngine {
     const onScroll = () => this.onScroll();
     const onWheel = (e: WheelEvent) => this.handleWheel(e);
     const onPointerMove = () => this.emitPointerActivity();
-    const onPointerDown = () => this.emitPointerActivity();
+    const onPointerDown = (e: PointerEvent) => {
+      this.emitPointerActivity();
+      this.recordPointerDown(e);
+    };
     const onPanDown = (e: PointerEvent) => this.onPanDown(e);
     const onPanMove = (e: PointerEvent) => this.onPanMove(e);
     const onPanUp = () => this.onPanUp();
@@ -427,7 +431,16 @@ export class PdfEngine implements ReaderEngine {
     };
   }
 
+  private recordPointerDown(e: PointerEvent): void {
+    this.pointerDownPos = { x: e.clientX, y: e.clientY };
+  }
+
   private handleClick(e: MouseEvent): void {
+    const sel = this.container?.ownerDocument.getSelection();
+    const down = this.pointerDownPos;
+    this.pointerDownPos = null;
+    if ((sel && !sel.isCollapsed) || e.detail > 1) return;
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
     // Decoration hits take priority (R5 popover hook, §7.4).
     if (this.decorationCbs.size > 0 && this.emitDecorationHit(e)) {
       e.preventDefault();
@@ -440,6 +453,8 @@ export class PdfEngine implements ReaderEngine {
       e.preventDefault();
       return;
     }
+    const target = e.target as HTMLElement | null;
+    if (target?.closest?.(".folio-pdf-textlayer span")) return;
     if (this.clickCbs.size === 0) return;
     const info = this.clickInfo(e);
     for (const cb of this.clickCbs) {
@@ -460,9 +475,8 @@ export class PdfEngine implements ReaderEngine {
     const entry = this.linkCache.get(page);
     if (!entry || entry.links.length === 0) return false;
     const boxRect = pagebox.getBoundingClientRect();
-    if (boxRect.width <= 0 || boxRect.height <= 0) return false;
-    const px = (e.clientX - boxRect.left) / boxRect.width;
-    const py = (e.clientY - boxRect.top) / boxRect.height;
+    const px = e.clientX - boxRect.left;
+    const py = e.clientY - boxRect.top;
     for (const link of entry.links) {
       const r = link.rect;
       if (px < r.left || px > r.right || py < r.top || py > r.bottom) continue;
