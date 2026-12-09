@@ -351,7 +351,8 @@ export function pdfjsPageRenderer(doc: PDFDocumentProxy): PageRenderer {
   return {
     async render(page, canvas, _cssWidth, _cssHeight, scale, dpr, rotation = 0) {
       const proxy = await loadPage(pageCache, doc, page);
-      const viewport = proxy.getViewport({ scale: scale * dpr, rotation });
+      const totalRotation = (((proxy.rotate ?? 0) + rotation) % 360 + 360) % 360;
+      const viewport = proxy.getViewport({ scale: scale * dpr, rotation: totalRotation });
       const task = proxy.render({
         canvas,
         viewport,

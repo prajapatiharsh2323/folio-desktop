@@ -190,7 +190,8 @@ export function textLayerViewport(
   scale: number,
   rotation = 0,
 ): ReturnType<PDFPageProxy["getViewport"]> {
-  return page.getViewport({ scale, rotation });
+  const totalRotation = (((page.rotate ?? 0) + rotation) % 360 + 360) % 360;
+  return page.getViewport({ scale, rotation: totalRotation });
 }
 
 // ---- link annotations (hardening phase, plan §12) ---------------------------

@@ -3,7 +3,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { PdfPageView, type PageRenderer, type PageTextFactory } from "../src/pdf/pdfPageView";
+import { PdfPageView, pdfjsPageRenderer, type PageRenderer, type PageTextFactory } from "../src/pdf/pdfPageView";
+import { textLayerViewport, type PDFDocumentProxy, type PDFPageProxy } from "../src/pdf/pdfjsAdapter";
 import { layoutPages, type PageLayout } from "../src/pdf/pdfLayout";
 
 const VIEW = { width: 840, height: 900 };
@@ -389,5 +390,36 @@ describe("PdfPageView", () => {
     const block = match![1];
     expect(block).toMatch(/width:\s*100%/);
     expect(block).toMatch(/height:\s*100%/);
+  });
+
+  it("adds page.rotate to userRotation in renderer and textLayerViewport (P0-3)", async () => {
+    const seenRotations: number[] = [];
+    const fakeProxy = {
+      rotate: 90,
+      getViewport(opts: { scale: number; rotation?: number }) {
+        seenRotations.push(opts.rotation ?? 0);
+        return { width: 100, height: 100 };
+      },
+      render() {
+        return { promise: Promise.resolve(), cancel() {} };
+      },
+      cleanup() {},
+    } as unknown as PDFPageProxy;
+
+    textLayerViewport(fakeProxy, 1.5, 90);
+    expect(seenRotations[0]).toBe(180);
+
+    const fakeDoc = {
+      getPage: async () => fakeProxy,
+    } as unknown as PDFDocumentProxy;
+    const renderer = pdfjsPageRenderer(fakeDoc);
+    const canvas = document.createElement("canvas");
+    await renderer.render(1, canvas, 100, 100, 1.5, 1, 270);
+    expect(seenRotations[1]).toBe(0);
+
+    const css = readFileSync(resolve(__dirname, "../src/styles/pdf.css"), "utf8");
+    expect(css).toContain('.folio-pdf-textlayer[data-main-rotation="90"]');
+    expect(css).toContain('.folio-pdf-textlayer[data-main-rotation="180"]');
+    expect(css).toContain('.folio-pdf-textlayer[data-main-rotation="270"]');
   });
 });

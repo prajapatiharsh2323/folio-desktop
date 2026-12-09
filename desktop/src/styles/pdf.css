@@ -123,6 +123,19 @@
   background: transparent;
 }
 
+.folio-pdf-textlayer[data-main-rotation="90"] {
+  inset: 0 auto auto 0;
+  transform: rotate(90deg) translateY(-100%);
+}
+.folio-pdf-textlayer[data-main-rotation="180"] {
+  inset: 0 auto auto 0;
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.folio-pdf-textlayer[data-main-rotation="270"] {
+  inset: 0 auto auto 0;
+  transform: rotate(270deg) translateX(-100%);
+}
+
 /* ---- Highlight decorations (§7.4): translucent rects over the canvas,
    under the (transparent) text spans; pointer-events stay off so selection
    and page clicks work through them. */
