@@ -618,7 +618,7 @@ export class PdfEngine implements ReaderEngine {
    *  Share-as-image are gated separately at the UI level). */
   private handleCopyEvent(e: ClipboardEvent): void {
     if (!this.capabilities?.noCopy) return;
-    const sel = (e.target as Document | null)?.getSelection?.();
+    const sel = this.container?.ownerDocument.getSelection?.();
     if (!sel || sel.isCollapsed) return;
     const anchor =
       sel.anchorNode?.nodeType === 1

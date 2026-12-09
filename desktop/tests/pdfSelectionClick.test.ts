@@ -139,4 +139,43 @@ describe("PdfEngine click/selection guards (P0-5)", () => {
       cleanup();
     }
   });
+
+  it("blocks native copy when target is an Element and noCopy is true (P0-7)", () => {
+    const { engine, wrapper, span, cleanup } = setupClickHarness();
+    const content = document.createElement("div");
+    content.className = "folio-pdf-content";
+    wrapper.parentElement?.appendChild(content);
+    content.appendChild(wrapper);
+    try {
+      engine.capabilities = {
+        noCopy: true,
+        supportsHighlights: true,
+        supportsTypography: false,
+        supportsSearch: true,
+      } as unknown as typeof engine.capabilities;
+
+      const range = document.createRange();
+      range.selectNodeContents(span);
+      const sel = window.getSelection()!;
+      sel.removeAllRanges();
+      sel.addRange(range);
+
+      let setDataArgs: [string, string] | null = null;
+      const ev = new Event("copy", { bubbles: true, cancelable: true }) as ClipboardEvent;
+      Object.defineProperty(ev, "target", { value: span });
+      Object.defineProperty(ev, "clipboardData", {
+        value: {
+          setData: (type: string, data: string) => {
+            setDataArgs = [type, data];
+          },
+        },
+      });
+      (engine as unknown as { handleCopyEvent: (e: ClipboardEvent) => void }).handleCopyEvent(ev);
+      expect(ev.defaultPrevented).toBe(true);
+      expect(setDataArgs).toEqual(["text/plain", ""]);
+    } finally {
+      content.remove();
+      cleanup();
+    }
+  });
 });
