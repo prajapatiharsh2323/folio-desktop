@@ -112,6 +112,15 @@
   color: transparent;
 }
 
+.folio-pdf-texthost {
+  position: absolute;
+  inset: 0;
+}
+
+.folio-pdf-textlayer br::selection {
+  background: transparent;
+}
+
 /* ---- Highlight decorations (§7.4): translucent rects over the canvas,
    under the (transparent) text spans; pointer-events stay off so selection
    and page clicks work through them. */

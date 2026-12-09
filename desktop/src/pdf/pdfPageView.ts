@@ -169,7 +169,7 @@ export class PdfPageView {
     const canvas = this.host.createElement("canvas") as HTMLCanvasElement;
     canvas.className = "folio-pdf-page";
     const text = this.host.createElement("div");
-    text.className = "folio-pdf-textlayer";
+    text.className = "folio-pdf-texthost";
     const decorations = this.host.createElement("div");
     decorations.className = "folio-pdf-decorations";
     wrapper.append(canvas, text, decorations);
@@ -257,7 +257,7 @@ export class PdfPageView {
     state.textRotation = rotation;
     state.textAttached = false;
     const slot = this.host.createElement("div");
-    slot.className = "folio-pdf-text-slot";
+    slot.className = "folio-pdf-textlayer";
     state.text.replaceChildren(slot);
     state.textSlot = slot;
     const factory = this.textFactory;

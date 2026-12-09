@@ -49,7 +49,7 @@ describe("PdfPageView", () => {
     expect(wrapper.dataset.page).toBe("1");
     expect(wrapper.querySelector("canvas")?.className).toBe("folio-pdf-page");
     // every box carries the text + decoration layers even without a factory
-    expect(wrapper.querySelector(".folio-pdf-textlayer")).not.toBeNull();
+    expect(wrapper.querySelector(".folio-pdf-texthost")).not.toBeNull();
     expect(wrapper.querySelector(".folio-pdf-decorations")).not.toBeNull();
     expect(renderer.calls.map((c) => c[0])).toEqual([1, 2]);
     view.destroy();
@@ -350,10 +350,33 @@ describe("PdfPageView", () => {
     const box = view.pageBox(1);
     expect(box).not.toBeNull();
     expect(box!.wrapper.dataset.page).toBe("1");
-    expect(box!.text.className).toBe("folio-pdf-textlayer");
+    expect(box!.text.className).toBe("folio-pdf-texthost");
     expect(box!.decorations.className).toBe("folio-pdf-decorations");
     expect(view.pageBox(3)).toBeNull(); // outside the visible window
     view.destroy();
     expect(view.pageBox(1)).toBeNull();
+  });
+
+  it("places .folio-pdf-textlayer on the per-request slot inside .folio-pdf-texthost (P0-1)", async () => {
+    const container = document.createElement("div");
+    let attachedContainer: HTMLElement | null = null;
+    const textFactory: PageTextFactory = {
+      async attach(_page, slot) {
+        attachedContainer = slot;
+        const span = document.createElement("span");
+        span.textContent = "Hello";
+        slot.appendChild(span);
+      },
+      release() {},
+    };
+    const view = new PdfPageView(container, { render: () => Promise.resolve() }, { textFactory });
+    view.sync(makeLayout(1), [1, 1], 1);
+    await flush();
+    const box = view.pageBox(1)!;
+    expect(box.text.className).toBe("folio-pdf-texthost");
+    expect(attachedContainer).not.toBeNull();
+    expect(attachedContainer!.className).toBe("folio-pdf-textlayer");
+    expect(attachedContainer!.parentElement).toBe(box.text);
+    view.destroy();
   });
 });
