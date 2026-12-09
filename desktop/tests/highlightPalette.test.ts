@@ -101,6 +101,62 @@ describe("highlight palette", () => {
     expect(decorationsFor([annotation("blue")], light)[0].color).toBe(HIGHLIGHT_LIGHT.blue);
     expect(decorationsFor([annotation("blue")], dark)[0].color).toBe(HIGHLIGHT_DARK.blue);
   });
+
+  it("includes notes only when includeNotes is set, and picks PDF palette by presentation (P0-6)", () => {
+    const hl = annotation("blue");
+    const note: Annotation = { ...annotation("yellow"), id: "n1", kind: "note", note: "My note" };
+    const light = resolveReaderTheme("light", false);
+    const dark = resolveReaderTheme("dark", false);
+
+    // EPUB default: notes excluded
+    expect(decorationsFor([hl, note], light).map((d) => d.id)).toEqual(["a1"]);
+
+    // PDF: notes included; presentation overrides reader theme
+    const pdfOrig = decorationsFor([hl, note], dark, {
+      includeNotes: true,
+      pdfPresentation: "original",
+    });
+    expect(pdfOrig.map((d) => d.id)).toEqual(["a1", "n1"]);
+    expect(pdfOrig[0].color).toBe(HIGHLIGHT_LIGHT.blue);
+    expect(pdfOrig[1].color).toBe(HIGHLIGHT_LIGHT.yellow);
+
+    const pdfNight = decorationsFor([hl, note], light, {
+      includeNotes: true,
+      pdfPresentation: "night",
+    });
+    expect(pdfNight[0].color).toBe(HIGHLIGHT_DARK.blue);
+  });
+
+  it("keeps >=4.5:1 blended text contrast across all 4 PDF presentations and colors (P0-6)", () => {
+    const blendMultiply = (bgHex: string, tintHex: string): string => {
+      const parse = (h: string) => [0, 2, 4].map((i) => parseInt(h.slice(1 + i, 3 + i), 16));
+      const a = parse(bgHex);
+      const b = parse(tintHex);
+      const out = a.map((v, i) => Math.round((v * b[i]) / 255));
+      return `#${out.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+    };
+
+    const presentations: Array<{
+      name: string;
+      paper: string;
+      text: string;
+      palette: Record<string, string>;
+      mode: "multiply" | "screen";
+    }> = [
+      { name: "original", paper: "#ffffff", text: "#000000", palette: HIGHLIGHT_LIGHT, mode: "multiply" },
+      { name: "warm", paper: "#fff5e0", text: "#000000", palette: HIGHLIGHT_LIGHT, mode: "multiply" },
+      { name: "dim", paper: "#b8b8b8", text: "#000000", palette: HIGHLIGHT_LIGHT, mode: "multiply" },
+      { name: "night", paper: "#000000", text: "#ffffff", palette: HIGHLIGHT_DARK, mode: "screen" },
+    ];
+
+    for (const p of presentations) {
+      for (const name of COLORS) {
+        const tint = p.palette[name];
+        const blended = p.mode === "multiply" ? blendMultiply(p.paper, tint) : tint;
+        expect(contrast(p.text, blended)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
 });
 
 describe("Readium decoration mapping", () => {

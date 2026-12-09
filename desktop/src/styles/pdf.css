@@ -221,6 +221,9 @@
 .folio-pdf[data-pdf-presentation="night"] .folio-pdf-page {
   filter: invert(1) hue-rotate(180deg);
 }
+.folio-pdf[data-pdf-presentation="night"] .folio-pdf-highlight {
+  mix-blend-mode: screen;
+}
 .folio-pdf[data-pdf-presentation="dim"] .folio-pdf-scroll,
 .folio-pdf[data-pdf-background="black"] .folio-pdf-scroll {
   background: #0b0b0c;

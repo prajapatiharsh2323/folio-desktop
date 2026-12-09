@@ -8,6 +8,7 @@ import { getLibraryManager } from "../../store/libraryUi";
 import { handleError } from "../../lib/errorLog";
 import { pushToast } from "../../shell/toasts";
 import type { Annotation } from "../../model/types";
+import type { PdfPresentation } from "../../model/formatPrefs";
 import { nowIso } from "../../model/ids";
 import type { ReaderEngine, TextSelectionInfo } from "../../reader/ReaderEngine";
 import type { ResolvedTheme } from "../../reader/readerThemes";
@@ -31,6 +32,9 @@ interface UseAnnotationsOptions {
   clearSelection: () => void;
   /** Effective reader theme (R16): highlight tints resolve per theme, not per OS flag. */
   theme: ResolvedTheme;
+  /** PDF-only: render notes on the page and resolve tints from presentation. */
+  isPdf?: boolean;
+  pdfPresentation?: PdfPresentation;
 }
 
 export function useAnnotations({
@@ -40,6 +44,8 @@ export function useAnnotations({
   showNavNotice,
   clearSelection,
   theme,
+  isPdf = false,
+  pdfPresentation,
 }: UseAnnotationsOptions) {
   /** This book's annotations — the source for bookmark state and the workspace panel. */
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
@@ -47,33 +53,54 @@ export function useAnnotations({
   // flip must not re-create them (and with them every dependent callback).
   const themeRef = useRef(theme);
   themeRef.current = theme;
+  const isPdfRef = useRef(isPdf);
+  isPdfRef.current = isPdf;
+  const pdfPresentationRef = useRef(pdfPresentation);
+  pdfPresentationRef.current = pdfPresentation;
   const bookmarkToggleRef = useRef<() => Promise<BookmarkResult>>(async () => "failed");
+
+  const decorOptions = useCallback(
+    () =>
+      isPdfRef.current
+        ? { includeNotes: true, pdfPresentation: pdfPresentationRef.current ?? "original" }
+        : undefined,
+    [],
+  );
 
   const paintAnnotations = useCallback(
     async (list: Annotation[]) => {
       setAnnotations(list);
       try {
-        await engineRef.current?.applyDecorations(decorationsFor(list, themeRef.current));
+        await engineRef.current?.applyDecorations(
+          decorationsFor(list, themeRef.current, decorOptions()),
+        );
       } catch (error) {
         // A paint failure must not break reading, but it must be diagnosable.
         handleError(error, { context: "reader.annotations.paint" });
       }
     },
-    [engineRef],
+    [engineRef, decorOptions],
   );
 
   // R16: an OS flip *or a manual theme change* repaints placed highlights in
   // the other palette (the engine's own setSystemDark only resubmits prefs).
+  // For PDF, presentation changes (e.g. Night) also repaint highlights.
   const lastThemeRef = useRef(theme);
+  const lastPresentationRef = useRef(pdfPresentation);
   useEffect(() => {
-    if (lastThemeRef.current.theme === theme.theme) return;
+    const themeChanged = lastThemeRef.current.theme !== theme.theme;
+    const presentationChanged = isPdf && lastPresentationRef.current !== pdfPresentation;
+    if (!themeChanged && !presentationChanged) return;
     lastThemeRef.current = theme;
+    lastPresentationRef.current = pdfPresentation;
     const engine = engineRef.current;
     if (!engine || annotations.length === 0) return;
-    void engine.applyDecorations(decorationsFor(annotations, theme)).catch((error) => {
-      handleError(error, { context: "reader.annotations.repaint" });
-    });
-  }, [theme, annotations, engineRef]);
+    void engine
+      .applyDecorations(decorationsFor(annotations, theme, decorOptions()))
+      .catch((error) => {
+        handleError(error, { context: "reader.annotations.repaint" });
+      });
+  }, [theme, isPdf, pdfPresentation, annotations, engineRef, decorOptions]);
 
   const refreshAnnotations = useCallback(
     async (id?: string): Promise<Annotation[]> => {

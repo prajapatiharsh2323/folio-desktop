@@ -12,6 +12,7 @@
 // chrome surfaces don't flip with the book canvas's reader theme.
 
 import type { ResolvedTheme } from "./readerThemes";
+import type { PdfPresentation } from "../model/formatPrefs";
 
 export type HighlightPalette = {
   yellow: string;
@@ -52,6 +53,14 @@ export function highlightCss(
     : HIGHLIGHT_LIGHT;
   const name = color ?? "yellow";
   return palette[name] ?? palette.yellow;
+}
+
+/** Resolve a PDF annotation's colour name from page presentation (not reader theme). */
+export function pdfHighlightCss(
+  color: string | null | undefined,
+  presentation: PdfPresentation,
+): string {
+  return highlightCss(color, presentation === "night" ? "dark" : "light");
 }
 
 /** Active in-book search match: distinct from the highlight tints. */

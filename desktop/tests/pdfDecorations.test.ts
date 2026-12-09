@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { PdfEngine } from "../src/reader/pdfEngine";
 import { MAX_DECORATION_ANCHOR_CHARS, withAnchor } from "../src/reader/locatorCodec";
 import type { ReadingPrefs } from "../src/model/types";
@@ -228,5 +230,10 @@ describe("PdfEngine decorations (P0-4)", () => {
     } finally {
       cleanup();
     }
+  });
+
+  it("uses mix-blend-mode: screen for Night presentation highlights in pdf.css (P0-6)", () => {
+    const css = readFileSync(resolve(__dirname, "../src/styles/pdf.css"), "utf8");
+    expect(css).toMatch(/\.folio-pdf\[data-pdf-presentation="night"\]\s+\.folio-pdf-highlight\s*\{[^}]*mix-blend-mode:\s*screen/);
   });
 });

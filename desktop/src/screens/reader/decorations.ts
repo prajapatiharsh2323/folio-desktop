@@ -3,17 +3,28 @@
 // repagination and a new edition's CSS. Annotations written by mobile have the
 // quote in separate fields rather than in `location`, so merge them here.
 import type { Annotation } from "../../model/types";
+import type { PdfPresentation } from "../../model/formatPrefs";
 import type { DecorationSpec } from "../../reader/ReaderEngine";
 import { MAX_DECORATION_ANCHOR_CHARS, withAnchor } from "../../reader/locatorCodec";
-import { highlightCss } from "../../reader/highlightPalette";
+import { highlightCss, pdfHighlightCss } from "../../reader/highlightPalette";
 import type { ResolvedTheme } from "../../reader/readerThemes";
+
+export interface DecorationsOptions {
+  /** PDF renders notes on the page alongside highlights; EPUB leaves this off. */
+  includeNotes?: boolean;
+  /** PDF chooses highlight colours from page presentation rather than reader theme. */
+  pdfPresentation?: PdfPresentation;
+}
 
 export function decorationsFor(
   annotations: Annotation[],
   theme: ResolvedTheme | ResolvedTheme["theme"],
+  options?: DecorationsOptions,
 ): DecorationSpec[] {
+  const includeNotes = options?.includeNotes ?? false;
+  const pdfPresentation = options?.pdfPresentation;
   return annotations
-    .filter((a) => a.kind === "highlight" && a.location)
+    .filter((a) => a.location && (a.kind === "highlight" || (includeNotes && a.kind === "note")))
     .map((a) => ({
       id: a.id,
       locator: withAnchor(
@@ -22,6 +33,8 @@ export function decorationsFor(
         MAX_DECORATION_ANCHOR_CHARS,
       ),
       style: "highlight",
-      color: highlightCss(a.color, theme),
+      color: pdfPresentation
+        ? pdfHighlightCss(a.color, pdfPresentation)
+        : highlightCss(a.color, theme),
     }));
 }

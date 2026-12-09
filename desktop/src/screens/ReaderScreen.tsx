@@ -199,7 +199,9 @@ export function ReaderScreen() {
   const docIdForPrefs = doc?.docId;
   const docFormatForPrefs = doc?.format;
   /** Declared before the engine hook so a fresh engine can read PDF prefs at open. */
+  const [pdfPrefs, setPdfPrefs] = useState<PdfReaderPrefs | null>(null);
   const pdfPrefsRef = useRef<PdfReaderPrefs | null>(null);
+  pdfPrefsRef.current = pdfPrefs;
   const epubPrefsRef = useRef<EpubPrefs | null>(null);
   const activePrefs = doc ? prefs : DEFAULT_READING_PREFS;
   // Reading-width cap (04 §3): `maxWidth` constrains the reading column only —
@@ -329,6 +331,8 @@ export function ReaderScreen() {
       engineRef.current?.clearSelection?.();
     },
     theme,
+    isPdf,
+    pdfPresentation: pdfPrefs?.presentation,
   });
 
   /** The engine's highlight-activation callback outlives renders; it reads
@@ -349,7 +353,7 @@ export function ReaderScreen() {
   /** Highlight click (R5): open the annotation popover at the click point. */
   const onHighlightActivation = useCallback((activation: HighlightActivation) => {
     const annotation = annotationsRef.current.find(
-      (a) => a.id === activation.id && a.kind === "highlight",
+      (a) => a.id === activation.id && (a.kind === "highlight" || a.kind === "note"),
     );
     if (!annotation) return false; // stale/unpainted decoration: default click
     setHighlightPop({ annotation, x: activation.x, y: activation.y });
@@ -427,9 +431,7 @@ export function ReaderScreen() {
   // ---- format-specific preferences -----------------------------------------
   // PDF settings live in an additive desktop-only file; EPUB typography keeps
   // using the schema-1 per-doc override. Neither format touches the other.
-  const [pdfPrefs, setPdfPrefs] = useState<PdfReaderPrefs | null>(null);
   const savedPdfPrefsRef = useRef<string | null>(null);
-  pdfPrefsRef.current = pdfPrefs;
 
   useEffect(() => {
     let cancelled = false;
