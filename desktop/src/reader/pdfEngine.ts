@@ -19,7 +19,7 @@ import type { ReadingPrefs } from "../model/types";
 import type { PdfReaderPrefs } from "../model/formatPrefs";
 import { resolveReaderTheme } from "./readerThemes";
 import { hrefForPage, pageFromHref } from "../pdf/pdfLayout";
-import { decodeLocation } from "./locatorCodec";
+import { decodeLocation, MAX_DECORATION_ANCHOR_CHARS } from "./locatorCodec";
 import { bestQuoteOccurrence, extractContext } from "../pdf/quoteMatch";
 import { findPdfSearchHits, type PdfSearchPage } from "../pdf/pdfSearch";
 import { noCopyFromPermissions } from "../pdf/permissions";
@@ -460,8 +460,9 @@ export class PdfEngine implements ReaderEngine {
     const entry = this.linkCache.get(page);
     if (!entry || entry.links.length === 0) return false;
     const boxRect = pagebox.getBoundingClientRect();
-    const px = e.clientX - boxRect.left;
-    const py = e.clientY - boxRect.top;
+    if (boxRect.width <= 0 || boxRect.height <= 0) return false;
+    const px = (e.clientX - boxRect.left) / boxRect.width;
+    const py = (e.clientY - boxRect.top) / boxRect.height;
     for (const link of entry.links) {
       const r = link.rect;
       if (px < r.left || px > r.right || py < r.top || py > r.bottom) continue;
@@ -623,7 +624,7 @@ export class PdfEngine implements ReaderEngine {
       if (spec.style !== "highlight") continue;
       // Locators arrive as "page-N" possibly with the EPUB-style anchor
       // query (decorationsFor() merges quote/prefix/suffix into it).
-      const loc = decodeLocation(spec.locator);
+      const loc = decodeLocation(spec.locator, MAX_DECORATION_ANCHOR_CHARS);
       const page = loc ? pageFromHref(loc.href) : null;
       const quote = loc?.anchor?.quote?.trim();
       if (page === null || !quote) continue;
@@ -676,8 +677,9 @@ export class PdfEngine implements ReaderEngine {
     const entries = this.allDecorationsFor(page);
     if (entries.length === 0) return false;
     const boxRect = pagebox.getBoundingClientRect();
-    const px = e.clientX - boxRect.left;
-    const py = e.clientY - boxRect.top;
+    if (boxRect.width <= 0 || boxRect.height <= 0) return false;
+    const px = (e.clientX - boxRect.left) / boxRect.width;
+    const py = (e.clientY - boxRect.top) / boxRect.height;
     for (const entry of entries) {
       for (const r of entry.rects) {
         if (px >= r.left && px <= r.right && py >= r.top && py <= r.bottom) {
@@ -706,16 +708,17 @@ export class PdfEngine implements ReaderEngine {
     if (!box.textAttached || entries.length === 0) return;
 
     const doc = box.decorations.ownerDocument;
-    const spans = Array.from(box.text.querySelectorAll("span")) as HTMLElement[];
-    if (spans.length === 0) return;
-    const spanTexts = spans.map((s) => s.textContent ?? "");
+    const nodes = Array.from(box.text.querySelectorAll("span, br")) as HTMLElement[];
+    if (nodes.length === 0) return;
+    const spanTexts = nodes.map((el) => (el.tagName === "BR" ? "\n" : (el.textContent ?? "")));
     const decorRect = box.decorations.getBoundingClientRect();
+    if (decorRect.width <= 0 || decorRect.height <= 0) return;
 
     for (const entry of entries) {
       const matches = bestQuoteOccurrence(spanTexts, entry.quote, entry.context, MAX_HITS_PER_PAGE);
       for (const match of matches) {
-        const startNode = textNodeFor(spans[match.startSpan]);
-        const endNode = textNodeFor(spans[match.endSpan]);
+        const startNode = textNodeFor(nodes[match.startSpan]);
+        const endNode = textNodeFor(nodes[match.endSpan]);
         if (!startNode || !endNode) continue;
         const range = doc.createRange();
         try {
@@ -724,28 +727,27 @@ export class PdfEngine implements ReaderEngine {
         } catch {
           continue; // offsets drifted (text re-attached mid-paint)
         }
-        const paint = (rects: DOMRectList | DOMRect[]) => {
-          for (const r of Array.from(rects)) {
-            if (r.width < 0.5 || r.height < 0.5) continue;
-            const left = r.left - decorRect.left;
-            const top = r.top - decorRect.top;
-            const div = doc.createElement("div");
-            div.className = "folio-pdf-highlight";
-            div.style.left = `${left}px`;
-            div.style.top = `${top}px`;
-            div.style.width = `${r.width}px`;
-            div.style.height = `${r.height}px`;
-            div.style.backgroundColor = entry.color;
-            box.decorations.appendChild(div);
-            entry.rects.push({
-              left,
-              top,
-              right: left + r.width,
-              bottom: top + r.height,
-            });
-          }
-        };
-        paint(range.getClientRects());
+        const merged = mergeLineRects(Array.from(range.getClientRects()));
+        for (const r of merged) {
+          const leftPct = (r.left - decorRect.left) / decorRect.width;
+          const topPct = (r.top - decorRect.top) / decorRect.height;
+          const widthPct = r.width / decorRect.width;
+          const heightPct = r.height / decorRect.height;
+          const div = doc.createElement("div");
+          div.className = "folio-pdf-highlight";
+          div.style.left = `${Number((leftPct * 100).toFixed(4))}%`;
+          div.style.top = `${Number((topPct * 100).toFixed(4))}%`;
+          div.style.width = `${Number((widthPct * 100).toFixed(4))}%`;
+          div.style.height = `${Number((heightPct * 100).toFixed(4))}%`;
+          div.style.backgroundColor = entry.color;
+          box.decorations.appendChild(div);
+          entry.rects.push({
+            left: leftPct,
+            top: topPct,
+            right: leftPct + widthPct,
+            bottom: topPct + heightPct,
+          });
+        }
         range.detach?.();
       }
     }
@@ -1063,4 +1065,67 @@ export class PdfEngine implements ReaderEngine {
 function textNodeFor(span: HTMLElement): Text | null {
   const first = span.firstChild;
   return first && first.nodeType === 3 ? (first as Text) : null;
+}
+
+interface BoxRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+/** Merge overlapping or adjacent client rects on the same line so multi-span
+ *  highlights do not stack and darken. */
+function mergeLineRects(raw: DOMRect[]): BoxRect[] {
+  const valid = raw
+    .filter((r) => r.width >= 0.5 && r.height >= 0.5)
+    .map((r) => ({
+      left: r.left,
+      top: r.top,
+      right: r.left + r.width,
+      bottom: r.top + r.height,
+      width: r.width,
+      height: r.height,
+    }));
+  if (valid.length <= 1) return valid;
+
+  // Group into lines by vertical overlap, then sort each line left-to-right.
+  const lines: BoxRect[][] = [];
+  for (const r of valid) {
+    const line = lines.find((group) => {
+      const ref = group[0];
+      const overlap = Math.min(ref.bottom, r.bottom) - Math.max(ref.top, r.top);
+      return overlap > 0.5 * Math.min(ref.height, r.height);
+    });
+    if (line) {
+      line.push(r);
+    } else {
+      lines.push([r]);
+    }
+  }
+
+  const out: BoxRect[] = [];
+  for (const line of lines) {
+    line.sort((a, b) => a.left - b.left);
+    let cur = { ...line[0] };
+    for (let i = 1; i < line.length; i++) {
+      const next = line[i];
+      const maxGap = Math.max(12, Math.min(cur.height, next.height) * 2);
+      if (next.left <= cur.right + maxGap) {
+        cur.left = Math.min(cur.left, next.left);
+        cur.top = Math.min(cur.top, next.top);
+        cur.right = Math.max(cur.right, next.right);
+        cur.bottom = Math.max(cur.bottom, next.bottom);
+        cur.width = cur.right - cur.left;
+        cur.height = cur.bottom - cur.top;
+      } else {
+        out.push(cur);
+        cur = { ...next };
+      }
+    }
+    out.push(cur);
+  }
+  return out;
 }
