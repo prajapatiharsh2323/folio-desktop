@@ -267,6 +267,16 @@ export class PdfSession {
     return best ? best.title || `Page ${best.page}` : undefined;
   }
 
+  /** First page href of the outline section containing `page`, or the page itself. */
+  sectionHrefFor(page: number): string {
+    let best: OutlineSection | null = null;
+    for (const s of this.sections) {
+      if (s.page <= page) best = s;
+      else break;
+    }
+    return best ? hrefForPage(best.page) : hrefForPage(page);
+  }
+
   setViewport(viewport: ViewportSize): void {
     this._viewport = viewport;
     this.layout = null;
@@ -396,7 +406,7 @@ export class PdfSession {
       pageCount: this._pageCount,
       pageLabel: this.pageLabel(this._page),
       chapterTitle: this.sectionTitleFor(this._page),
-      chapterHref: hrefForPage(this._page),
+      chapterHref: this.sectionHrefFor(this._page),
     };
   }
 

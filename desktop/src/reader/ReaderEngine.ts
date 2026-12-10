@@ -214,7 +214,7 @@ export interface ReaderEngine {
   zoomBy?(direction: 1 | -1): Promise<void>;
   getZoom?(): "fit-width" | "fit-page" | number | null;
   /** One line step (48 px) for arrow keys in continuous fixed layout. */
-  scrollStep?(direction: 1 | -1): Promise<boolean>;
+  scrollStep?(direction: 1 | -1, viewFraction?: number): Promise<boolean>;
   /** Drop the live selection so highlight colours are visible. */
   clearSelection?(): void;
   /** A highlight/annotation box was clicked (hook for the popover, R5).

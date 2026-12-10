@@ -22,11 +22,19 @@ const BASE_PREFS: ReadingPrefs = {
   brightness: 1,
 };
 
-const { mockDestroyViewer, mockDestroyDoc, mockNextPage, mockPrevPage, triggerEvents } = vi.hoisted(() => ({
+const {
+  mockDestroyViewer,
+  mockDestroyDoc,
+  mockNextPage,
+  mockPrevPage,
+  mockUpdateScale,
+  triggerEvents,
+} = vi.hoisted(() => ({
   mockDestroyViewer: vi.fn(),
   mockDestroyDoc: vi.fn(async () => {}),
   mockNextPage: vi.fn(() => true),
   mockPrevPage: vi.fn(() => true),
+  mockUpdateScale: vi.fn(),
   triggerEvents: {
     onPagesInit: null as (() => void) | null,
     onPageChanging: null as ((page: number) => void) | null,
@@ -110,7 +118,7 @@ vi.mock("../src/pdf/pdfjsAdapter", () => ({
       set spreadMode(v: number) {
         spread = v;
       },
-      updateScale: vi.fn(),
+      updateScale: mockUpdateScale,
       nextPage: mockNextPage,
       previousPage: mockPrevPage,
       scrollPageIntoView: vi.fn(),
@@ -254,5 +262,51 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     expect(ev3.defaultPrevented).toBe(true);
 
     await engine.destroy();
+  });
+
+  it("zooms around pointer on Ctrl+wheel and supports 90% scrollStep (P1-4)", async () => {
+    mockUpdateScale.mockClear();
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS);
+    const container = document.createElement("div");
+    await engine.open(container);
+    const scrollEl = container.querySelector(".folio-pdf-scroll") as HTMLDivElement;
+    Object.defineProperty(scrollEl, "clientHeight", { value: 800, configurable: true });
+    Object.defineProperty(scrollEl, "scrollHeight", { value: 2400, configurable: true });
+    scrollEl.scrollTop = 100;
+
+    const wheel = new WheelEvent("wheel", {
+      deltaY: -120,
+      ctrlKey: true,
+      clientX: 320,
+      clientY: 240,
+      cancelable: true,
+    });
+    scrollEl.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(mockUpdateScale).toHaveBeenCalledTimes(1);
+    expect(mockUpdateScale.mock.calls[0][0]).toMatchObject({
+      origin: [320, 240],
+    });
+
+    await engine.scrollStep(1);
+    expect(scrollEl.scrollTop).toBe(148);
+    await engine.scrollStep(1, 0.9);
+    expect(scrollEl.scrollTop).toBe(148 + 720);
+
+    await engine.destroy();
+  });
+
+  it("reports chapterHref as the first page of the current outline section (P1-4)", async () => {
+    const { PdfSession } = await import("../src/pdf/pdfSession");
+    const fakeDoc = {
+      numPages: 6,
+      getOutline: async () => [{ title: "Chapter 1", dest: [{ num: 2 }], items: [] }],
+      getPageIndex: async (ref: { num: number }) => ref.num - 1,
+      getPageLabels: async () => null,
+      getPage: async () => ({ getViewport: () => ({ width: 612, height: 792 }) }),
+    } as never;
+    const session = await PdfSession.open(fakeDoc, BASE_PREFS);
+    session.goToPage(4);
+    expect(session.locator("page-4").chapterHref).toBe("page-2");
   });
 });

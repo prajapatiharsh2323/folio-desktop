@@ -330,7 +330,25 @@ export class PdfEngine implements ReaderEngine {
    *  scrolling in `onScroll`. */
   private handleWheel(e: WheelEvent): void {
     const scroll = this.scrollEl;
-    if (!scroll || this.prefs.flow !== "paginated" || e.ctrlKey || e.metaKey) return;
+    if (!scroll) return;
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      if (!this.viewerHandle || Math.abs(e.deltaY) < 0.5) return;
+      const current = this.viewerHandle.currentScale || 1;
+      const step = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+      const clamped = Math.min(4, Math.max(0.25, current * step));
+      const factor = clamped / current;
+      if (Math.abs(factor - 1) > 0.001) {
+        this.viewerHandle.updateScale({
+          scaleFactor: factor,
+          origin: [e.clientX, e.clientY],
+        });
+        this.zoomMode = Math.round(clamped * 1000) / 1000;
+        this.emitLocator();
+      }
+      return;
+    }
+    if (this.prefs.flow !== "paginated") return;
     if (Math.abs(e.deltaY) < 1) return;
     const atTop = scroll.scrollTop <= 2;
     const atBottom = scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2;
@@ -748,11 +766,15 @@ export class PdfEngine implements ReaderEngine {
     return this.viewerHandle.previousPage();
   }
 
-  async scrollStep(direction: 1 | -1): Promise<boolean> {
+  async scrollStep(direction: 1 | -1, viewFraction?: number): Promise<boolean> {
     const scroll = this.scrollEl;
     if (!scroll) return false;
+    const step =
+      typeof viewFraction === "number" && viewFraction > 0
+        ? Math.round((scroll.clientHeight || 600) * viewFraction)
+        : SCROLL_STEP_PX;
     const before = scroll.scrollTop;
-    scroll.scrollTop = before + direction * SCROLL_STEP_PX;
+    scroll.scrollTop = before + direction * step;
     return scroll.scrollTop !== before;
   }
 

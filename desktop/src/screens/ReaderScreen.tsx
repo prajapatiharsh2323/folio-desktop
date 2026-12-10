@@ -884,6 +884,7 @@ export function ReaderScreen() {
     announceBookmark,
     setChromeVisible,
     rtl: isPdf ? pdfPrefs?.direction === "rtl" : undefined,
+    continuous: isPdf && pdfPrefs?.flow === "scrolled",
   });
 
   const handleCopySelection = useCallback(

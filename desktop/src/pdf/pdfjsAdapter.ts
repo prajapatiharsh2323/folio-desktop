@@ -321,7 +321,14 @@ export async function createPdfViewer(
     if (!href || href.startsWith("#")) return;
     e.preventDefault();
     e.stopPropagation();
-    options.onExternalLink?.(href);
+    try {
+      const parsed = new URL(href);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        options.onExternalLink?.(href);
+      }
+    } catch {
+      /* invalid or relative URL ignored */
+    }
   };
   options.viewer.addEventListener("click", onLinkClick);
 

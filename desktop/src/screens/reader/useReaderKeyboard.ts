@@ -71,6 +71,7 @@ interface UseReaderKeyboardOptions {
   announceBookmark: (result: BookmarkResult) => void;
   setChromeVisible: Dispatch<SetStateAction<boolean>>;
   rtl?: boolean;
+  continuous?: boolean;
 }
 
 export function useReaderKeyboard({
@@ -105,6 +106,7 @@ export function useReaderKeyboard({
   announceBookmark,
   setChromeVisible,
   rtl: rtlOverride = false,
+  continuous = false,
 }: UseReaderKeyboardOptions): void {
   useEffect(() => {
     if (!doc) return;
@@ -146,6 +148,10 @@ export function useReaderKeyboard({
           if (event.key === "ArrowRight" && event.altKey) {
             // Alt+Right re-advances through positions abandoned by Back (X1).
             goForward();
+          } else if (continuous && engine.scrollStep && event.key === "ArrowDown") {
+            void engine.scrollStep(1);
+          } else if (continuous && engine.scrollStep && event.key === "PageDown") {
+            void engine.scrollStep(1, 0.9);
           } else {
             turn(rtl && event.key === "ArrowRight" ? "previous" : "next");
           }
@@ -157,14 +163,23 @@ export function useReaderKeyboard({
           if (event.key === "ArrowLeft" && event.altKey) {
             // Alt+Left returns through the position history (07 §1, R4).
             goBack();
+          } else if (continuous && engine.scrollStep && event.key === "ArrowUp") {
+            void engine.scrollStep(-1);
+          } else if (continuous && engine.scrollStep && event.key === "PageUp") {
+            void engine.scrollStep(-1, 0.9);
           } else {
             turn(rtl && event.key === "ArrowLeft" ? "next" : "previous");
           }
           break;
         case " ":
           event.preventDefault();
-          if (event.shiftKey) turn("previous");
-          else turn("next");
+          if (continuous && engine.scrollStep) {
+            void engine.scrollStep(event.shiftKey ? -1 : 1, 0.9);
+          } else if (event.shiftKey) {
+            turn("previous");
+          } else {
+            turn("next");
+          }
           break;
         case "Home":
           event.preventDefault();
@@ -319,5 +334,6 @@ export function useReaderKeyboard({
     announceBookmark,
     setChromeVisible,
     rtlOverride,
+    continuous,
   ]);
 }
