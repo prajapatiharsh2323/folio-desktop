@@ -165,38 +165,6 @@ export async function openPdf(bytes: Uint8Array, options: OpenPdfOptions = {}): 
 
 export type { PDFDocumentProxy, PDFPageProxy };
 
-/**
- * Render a pdf.js text layer into `container` (PDF plan §7.4 — selection and
- * search substrates). `source` is a page's TextContent
- * (`page.getTextContent()`); `viewport` must be the page viewport at the
- * CSS display scale — pdf.js TextLayer multiplies by devicePixelRatio
- * internally. The layer only positions spans; styling lives in pdf.css
- * (.folio-pdf-textlayer, copied from pdf_viewer.css — Apache-2.0).
- */
-export async function renderPdfTextLayer(
-  source: unknown,
-  container: HTMLElement,
-  viewport: unknown,
-): Promise<void> {
-  const lib = await loadPdfjs();
-  const layer = new lib.TextLayer({
-    textContentSource: source as never,
-    container,
-    viewport: viewport as never,
-  });
-  await layer.render();
-}
-
-/** The page viewport the text layer expects (CSS scale, no dpr scaling). */
-export function textLayerViewport(
-  page: PDFPageProxy,
-  scale: number,
-  rotation = 0,
-): ReturnType<PDFPageProxy["getViewport"]> {
-  const totalRotation = (((page.rotate ?? 0) + rotation) % 360 + 360) % 360;
-  return page.getViewport({ scale, rotation: totalRotation });
-}
-
 export interface PdfViewerHandle {
   readonly pagesCount: number;
   currentPageNumber: number;

@@ -29,112 +29,6 @@
 .folio-pdf--paginated .folio-pdf-scroll::-webkit-scrollbar {
   display: none;
 }
-.folio-pdf--paginated .folio-pdf-pagebox {
-  scroll-snap-align: start;
-}
-
-/* The content plane carries the laid-out pages; its size is set by the
-   engine to the layout's total width/height. */
-.folio-pdf-content {
-  position: relative;
-}
-
-.folio-pdf-layer {
-  position: absolute;
-  top: 0;
-  left: 0;
-}
-
-/* One box per rendered page: canvas + text layer + decorations share its
-   coordinate space; the engine sets left/top/width/height per layout. */
-.folio-pdf-pagebox {
-  position: absolute;
-  --user-unit: 1;
-  --scale-round-x: 1px;
-  --scale-round-y: 1px;
-  /* --scale-factor is set inline by the view (layout scale, CSS px per pt);
-     pdf.js text layer CSS resolves font sizes through --total-scale-factor. */
-  --total-scale-factor: calc(var(--scale-factor, 1) * var(--user-unit));
-}
-
-.folio-pdf-page {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
-  display: block;
-}
-
-/* ---- Text layer (PDF plan §7.4) — selection/search substrate. Minimal
-   copy of pdfjs-dist/web/pdf_viewer.css .textLayer rules (Apache-2.0, listed
-   in THIRD-PARTY-NOTICES.md); spans are positioned inline by pdf.js. */
-.folio-pdf-textlayer {
-  position: absolute;
-  inset: 0;
-  overflow: clip;
-  text-align: initial;
-  line-height: 1;
-  letter-spacing: normal;
-  word-spacing: normal;
-  text-size-adjust: none;
-  forced-color-adjust: none;
-  transform-origin: 0 0;
-  --min-font-size: 1;
-  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
-  --min-font-size-inv: calc(1 / var(--min-font-size));
-}
-
-.folio-pdf-textlayer :is(span, br) {
-  color: transparent;
-  position: absolute;
-  white-space: pre;
-  cursor: text;
-  transform-origin: 0% 0%;
-  user-select: text;
-}
-
-.folio-pdf-textlayer > :not(.markedContent),
-.folio-pdf-textlayer .markedContent span:not(.markedContent) {
-  z-index: 1;
-  --font-height: 0;
-  font-size: calc(var(--text-scale-factor) * var(--font-height));
-  --scale-x: 1;
-  --rotate: 0deg;
-  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
-}
-
-.folio-pdf-textlayer .markedContent {
-  display: contents;
-}
-
-.folio-pdf-textlayer ::selection {
-  background: rgb(0 90 255 / 0.25);
-  color: transparent;
-}
-
-.folio-pdf-texthost {
-  position: absolute;
-  inset: 0;
-}
-
-.folio-pdf-textlayer br::selection {
-  background: transparent;
-}
-
-.folio-pdf-textlayer[data-main-rotation="90"] {
-  inset: 0 auto auto 0;
-  transform: rotate(90deg) translateY(-100%);
-}
-.folio-pdf-textlayer[data-main-rotation="180"] {
-  inset: 0 auto auto 0;
-  transform: rotate(180deg) translate(-100%, -100%);
-}
-.folio-pdf-textlayer[data-main-rotation="270"] {
-  inset: 0 auto auto 0;
-  transform: rotate(270deg) translateX(-100%);
-}
 
 /* ---- Highlight decorations (§7.4): translucent rects over the canvas,
    under the (transparent) text spans; pointer-events stay off so selection
@@ -211,14 +105,14 @@
 
 /* ---- PDF page presentation / surroundings (desktop PDF prefs) ------------
    Presentation affects the paper only; selection/decoration geometry is
-   untouched because the filter is applied to the canvas, not the DOM layers. */
-.folio-pdf[data-pdf-presentation="warm"] .folio-pdf-page {
+   untouched because the filter is applied to the canvas wrapper, not the DOM layers. */
+.folio-pdf[data-pdf-presentation="warm"] .pdfViewer .page .canvasWrapper {
   filter: sepia(0.3) saturate(1.08);
 }
-.folio-pdf[data-pdf-presentation="dim"] .folio-pdf-page {
+.folio-pdf[data-pdf-presentation="dim"] .pdfViewer .page .canvasWrapper {
   filter: brightness(0.72);
 }
-.folio-pdf[data-pdf-presentation="night"] .folio-pdf-page {
+.folio-pdf[data-pdf-presentation="night"] .pdfViewer .page .canvasWrapper {
   filter: invert(1) hue-rotate(180deg);
 }
 .folio-pdf[data-pdf-presentation="night"] .folio-pdf-highlight {

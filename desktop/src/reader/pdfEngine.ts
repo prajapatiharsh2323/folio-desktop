@@ -218,6 +218,9 @@ export class PdfEngine implements ReaderEngine {
         this.session.goToPage(pageNumber);
         this.emitLocator();
       },
+      onPageRendered: (pageNumber) => {
+        if (!this.destroyed) this.repaintPageDecorations(pageNumber);
+      },
       onTextLayerRendered: (pageNumber) => {
         if (this.destroyed) return;
         this.repaintPageDecorations(pageNumber);
