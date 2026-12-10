@@ -212,16 +212,26 @@ export function useReaderEngine({
     let firstLocatorSeen = false;
     let cancelled = false;
 
-    const failsafe = setTimeout(() => {
+    let failsafe: ReturnType<typeof setTimeout> | undefined;
+    const resetFailsafe = () => {
+      if (failsafe !== undefined) clearTimeout(failsafe);
       if (cancelled || firstLocatorSeen) return;
-      setSplashProgress(null);
-      setEngineError("This book is taking longer than expected to open.");
-      setSplash("error");
-    }, SPLASH_FAILSAFE_MS);
+      failsafe = setTimeout(() => {
+        if (cancelled || firstLocatorSeen) return;
+        setSplashProgress(null);
+        setEngineError("This book is taking longer than expected to open.");
+        setSplash("error");
+      }, SPLASH_FAILSAFE_MS);
+    };
+    resetFailsafe();
+
+    const offProgress = engine.onProgress?.(() => {
+      resetFailsafe();
+    });
 
     const offLocator = engine.onLocator((next) => {
       firstLocatorSeen = true;
-      clearTimeout(failsafe);
+      if (failsafe) clearTimeout(failsafe);
       keepAwakeRef.current?.markActivity();
       setLocator(next);
       setSplash((phase) => (phase === "loading" ? "fading" : phase));
@@ -321,7 +331,10 @@ export function useReaderEngine({
     void (async () => {
       try {
         await engine.open(canvas, (progress) => {
-          if (!cancelled) setSplashProgress(progress);
+          if (!cancelled) {
+            resetFailsafe();
+            setSplashProgress(progress);
+          }
         });
         if (cancelled) return;
         if (pdfPrefsRef.current && engine.applyPdfPrefs) {
@@ -354,8 +367,9 @@ export function useReaderEngine({
 
     return () => {
       cancelled = true;
-      clearTimeout(failsafe);
+      if (failsafe) clearTimeout(failsafe);
       offLocator();
+      offProgress?.();
       offClick();
       offSelection();
       offLink();

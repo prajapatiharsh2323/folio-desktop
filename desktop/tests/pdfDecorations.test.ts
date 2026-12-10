@@ -71,21 +71,12 @@ function makeEngineWithPageBox(
   const engine = new PdfEngine(new Uint8Array(), BASE_PREFS);
   const internals = engine as unknown as {
     container: HTMLElement | null;
-    view: { pageBox: (page: number) => unknown } | null;
+    viewerHandle: { getPageElement: (page: number) => HTMLElement | null } | null;
     handleClick: (e: MouseEvent) => void;
   };
   internals.container = wrapper;
-  internals.view = {
-    pageBox: (page: number) =>
-      page === 1
-        ? {
-            wrapper,
-            canvas: document.createElement("canvas"),
-            text,
-            decorations,
-            textAttached: true,
-          }
-        : null,
+  internals.viewerHandle = {
+    getPageElement: (page: number) => (page === 1 ? wrapper : null),
   };
 
   return {

@@ -4,6 +4,7 @@
 // src/pdf/pdfjsAdapter.ts (loaded lazily so engine creation stays sync).
 import type {
   DecorationSpec,
+  EngineOpenProgress,
   HighlightActivation,
   NoterefActivation,
   ReaderCapabilities,
@@ -23,7 +24,7 @@ import { decodeLocation, MAX_DECORATION_ANCHOR_CHARS } from "./locatorCodec";
 import { bestQuoteOccurrence, extractContext } from "../pdf/quoteMatch";
 import { findPdfSearchHits, type PdfSearchPage } from "../pdf/pdfSearch";
 import { noCopyFromPermissions } from "../pdf/permissions";
-import type { PDFDocumentProxy, PdfPageLink } from "../pdf/pdfjsAdapter";
+import type { PDFDocumentProxy, PdfViewerHandle } from "../pdf/pdfjsAdapter";
 
 const POINTER_EMIT_INTERVAL_MS = 200;
 const SELECTION_EMIT_DEBOUNCE_MS = 120;
@@ -55,12 +56,11 @@ export class PdfEngine implements ReaderEngine {
   // pdf.js module handles (resolved lazily inside open())
   private opened: { doc: unknown; destroy(): Promise<void> } | null = null;
   private session: import("../pdf/pdfSession").PdfSession | null = null;
-  private view: import("../pdf/pdfPageView").PdfPageView | null = null;
-  private linkResolver: ((page: number, scale: number) => Promise<PdfPageLink[]>) | null = null;
+  private viewerHandle: PdfViewerHandle | null = null;
 
   private container: HTMLElement | null = null;
-  private scrollEl: HTMLElement | null = null;
-  private contentEl: HTMLElement | null = null;
+  private scrollEl: HTMLDivElement | null = null;
+  private viewerEl: HTMLDivElement | null = null;
   private cleanupDom: (() => void) | null = null;
   private destroyed = false;
 
@@ -94,14 +94,6 @@ export class PdfEngine implements ReaderEngine {
    *  clear stale rects on pages that are no longer in any decoration map. */
   private paintedPages = new Set<number>();
 
-  /** Link annotations per page at their fetch scale (§12 hardening): the
-   *  adapter resolves pdf.js annotations async, so clicks hit a prefetch. */
-  private linkCache = new Map<number, { scale: number; links: PdfPageLink[] }>();
-  private linkScale = -1;
-  /** Bumped whenever the render scale changes; a request from a previous
-   *  epoch cannot commit even if the scale later returns to the same value. */
-  private linkEpoch = 0;
-
   constructor(
     readingBytes: Uint8Array,
     prefs: ReadingPrefs,
@@ -117,26 +109,30 @@ export class PdfEngine implements ReaderEngine {
     }
   }
 
-  async open(container: HTMLElement): Promise<void> {
+  async open(
+    container: HTMLElement,
+    onProgress?: (progress: EngineOpenProgress) => void,
+  ): Promise<void> {
     if (this.destroyed) return;
     this.container = container;
 
-    const [
-      { openPdf, classifyPdfError, pageLinkRects },
-      { PdfSession },
-      { PdfPageView, pdfjsPageRenderer, pdfjsTextFactory },
-    ] = await Promise.all([
+    const [{ openPdf, classifyPdfError, createPdfViewer }, { PdfSession }] = await Promise.all([
       import("../pdf/pdfjsAdapter"),
       import("../pdf/pdfSession"),
-      import("../pdf/pdfPageView"),
     ]);
 
     this.emitProgress(0.05);
-    let opened: Awaited<ReturnType<typeof openPdf>> | null = null;
+    onProgress?.({ stage: "unpack", fraction: 0.05 });
+    let opened: Awaited<ReturnType<typeof openPdf>>;
     try {
       opened = await openPdf(this.readingBytes, {
         onProgress: (fraction) => {
-          if (fraction !== null) this.emitProgress(fraction * 0.5);
+          if (fraction !== null) {
+            this.emitProgress(fraction * 0.5);
+            onProgress?.({ stage: "unpack", fraction: fraction * 0.5 });
+          } else {
+            onProgress?.({ stage: "unpack", fraction: null });
+          }
         },
       });
     } catch (error) {
@@ -146,13 +142,23 @@ export class PdfEngine implements ReaderEngine {
       }
       throw error;
     }
+    if (this.destroyed) {
+      await opened.destroy();
+      return;
+    }
     this.opened = opened;
-    this.linkResolver = (page, scale) => pageLinkRects(opened.doc, page, scale);
     this.emitProgress(0.5);
+    onProgress?.({ stage: "prepare", fraction: 0.5 });
 
-    const session = await PdfSession.open(opened.doc, this.prefs, (fraction) =>
-      this.emitProgress(0.5 + fraction * 0.5),
-    );
+    const session = await PdfSession.open(opened.doc, this.prefs, (fraction) => {
+      const total = 0.5 + fraction * 0.5;
+      this.emitProgress(total);
+      onProgress?.({ stage: "prepare", fraction: total });
+    });
+    if (this.destroyed) {
+      await opened.destroy();
+      return;
+    }
     this.session = session;
     // D2: honour the document's own no-copy permission (reading never blocked).
     let noCopy = false;
@@ -172,27 +178,66 @@ export class PdfEngine implements ReaderEngine {
       noCopy,
     };
 
-    // ---- DOM scaffold: scroll viewport + content plane + page boxes ----
-    const scroll = container.ownerDocument.createElement("div");
+    // ---- DOM scaffold: scroll viewport + official PDFViewer ----
+    const doc = container.ownerDocument;
+    const scroll = doc.createElement("div");
     scroll.className = "folio-pdf-scroll";
-    const content = container.ownerDocument.createElement("div");
-    content.className = "folio-pdf-content";
-    scroll.appendChild(content);
+    const viewerEl = doc.createElement("div");
+    viewerEl.className = "pdfViewer";
+    scroll.appendChild(viewerEl);
     container.appendChild(scroll);
     this.scrollEl = scroll;
-    this.contentEl = content;
+    this.viewerEl = viewerEl;
 
-    const view = new PdfPageView(content, pdfjsPageRenderer(opened.doc), {
-      textFactory: pdfjsTextFactory(opened.doc),
-      onTextReady: (page) => this.repaintPageDecorations(page),
+    let resolvePagesInit!: () => void;
+    const pagesInitPromise = new Promise<void>((resolve) => {
+      resolvePagesInit = resolve;
     });
-    this.view = view;
+
+    const targetPage = session.pageFromTarget(this.initial) ?? 1;
+    session.goToPage(targetPage);
+
+    const viewerHandle = await createPdfViewer({
+      container: scroll,
+      viewer: viewerEl,
+      doc: opened.doc,
+      onPagesInit: () => {
+        resolvePagesInit();
+      },
+      onPageChanging: (pageNumber) => {
+        if (this.destroyed || !this.session) return;
+        this.session.goToPage(pageNumber);
+        this.emitLocator();
+      },
+      onTextLayerRendered: (pageNumber) => {
+        if (!this.destroyed) this.repaintPageDecorations(pageNumber);
+      },
+      onExternalLink: (url) => {
+        for (const cb of this.linkCbs) {
+          if (cb(url)) return;
+        }
+      },
+      onInternalLink: (pageNumber) => {
+        for (const cb of this.internalLinkCbs) cb(hrefForPage(pageNumber));
+      },
+    });
+    if (this.destroyed) {
+      viewerHandle.destroy();
+      scroll.remove();
+      await opened.destroy();
+      return;
+    }
+    this.viewerHandle = viewerHandle;
+
+    await pagesInitPromise;
+    if (this.destroyed) return;
 
     await this.applyPrefs(this.prefs);
+    if (targetPage > 1) {
+      viewerHandle.currentPageNumber = targetPage;
+    }
 
     // ---- events ----
-    const doc = container.ownerDocument;
-    const onScroll = () => this.onScroll();
     const onWheel = (e: WheelEvent) => this.handleWheel(e);
     const onPointerMove = () => this.emitPointerActivity();
     const onPointerDown = (e: PointerEvent) => {
@@ -206,7 +251,6 @@ export class PdfEngine implements ReaderEngine {
     const onContextMenu = (e: MouseEvent) => this.handleContextMenu(e);
     const onSelectionChange = () => this.scheduleSelection();
     const onCopy = (e: ClipboardEvent) => this.handleCopyEvent(e);
-    scroll.addEventListener("scroll", onScroll, { passive: true });
     scroll.addEventListener("wheel", onWheel, { passive: false });
     scroll.addEventListener("pointermove", onPointerMove, { passive: true });
     scroll.addEventListener("pointerdown", onPointerDown, { passive: true });
@@ -214,15 +258,14 @@ export class PdfEngine implements ReaderEngine {
     scroll.addEventListener("pointermove", onPanMove);
     scroll.addEventListener("pointerup", onPanUp);
     scroll.addEventListener("pointercancel", onPanUp);
-    content.addEventListener("click", onClick);
-    content.addEventListener("contextmenu", onContextMenu);
+    viewerEl.addEventListener("click", onClick);
+    viewerEl.addEventListener("contextmenu", onContextMenu);
     doc.addEventListener("selectionchange", onSelectionChange);
     doc.addEventListener("copy", onCopy);
     const ro =
       typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => this.handleResize()) : null;
     if (ro) ro.observe(scroll);
     this.cleanupDom = () => {
-      scroll.removeEventListener("scroll", onScroll);
       scroll.removeEventListener("wheel", onWheel);
       scroll.removeEventListener("pointermove", onPointerMove);
       scroll.removeEventListener("pointerdown", onPanDown);
@@ -230,8 +273,8 @@ export class PdfEngine implements ReaderEngine {
       scroll.removeEventListener("pointerup", onPanUp);
       scroll.removeEventListener("pointercancel", onPanUp);
       scroll.removeEventListener("pointerdown", onPointerDown);
-      content.removeEventListener("click", onClick);
-      content.removeEventListener("contextmenu", onContextMenu);
+      viewerEl.removeEventListener("click", onClick);
+      viewerEl.removeEventListener("contextmenu", onContextMenu);
       doc.removeEventListener("selectionchange", onSelectionChange);
       doc.removeEventListener("copy", onCopy);
       if (this.selectionTimer) clearTimeout(this.selectionTimer);
@@ -239,114 +282,20 @@ export class PdfEngine implements ReaderEngine {
       ro?.disconnect();
     };
 
-    // ---- layout + resume ----
-    session.setViewport({
-      width: scroll.clientWidth || 800,
-      height: scroll.clientHeight || 1000,
-    });
-    const targetPage = session.pageFromTarget(this.initial) ?? 1;
-    session.goToPage(targetPage);
-    this.applyLayout();
-    scroll.scrollTop = session.offsetForPage(session.page);
-    // Ignore the programmatic scroll's own event: the locator is emitted below.
     this.emitLocator();
     this.emitProgress(1);
+    onProgress?.({ stage: "prepare", fraction: 1 });
   }
 
   // ---- geometry -----------------------------------------------------------
 
-  private applyLayout(): void {
-    const session = this.session;
-    const content = this.contentEl;
-    if (!session || !content) return;
-    const layout = session.currentLayout;
-    content.style.width = `${layout.totalWidth}px`;
-    content.style.height = `${layout.totalHeight}px`;
-    this.view?.sync(
-      layout,
-      session.visibleRange(this.scrollEl?.scrollTop ?? 0, this.scrollEl?.clientHeight ?? 0),
-      this.dpr(),
-      session.rotation,
-    );
-    this.prefetchLinks();
-  }
-
-  /** Resolve link annotations for the visible pages at the current render
-   *  scale (async, failures silent — links are best-effort navigation). */
-  private prefetchLinks(): void {
-    const session = this.session;
-    const resolve = this.linkResolver;
-    if (!session || !resolve || this.destroyed) return;
-    const scale = session.renderScale();
-    if (scale <= 0) return;
-    if (this.linkScale !== scale) {
-      this.linkScale = scale;
-      this.linkEpoch += 1;
-      this.linkCache.clear();
-    }
-    const epoch = this.linkEpoch;
-    const [first, last] = session.visibleRange(
-      this.scrollEl?.scrollTop ?? 0,
-      this.scrollEl?.clientHeight ?? 0,
-    );
-    for (let page = first; page <= last; page++) {
-      if (this.linkCache.has(page)) continue;
-      const entry = { scale, links: [] as PdfPageLink[] };
-      this.linkCache.set(page, entry); // reserve; refetch only on scale change
-      void resolve(page, scale)
-        .then((links) => {
-          if (this.destroyed || epoch !== this.linkEpoch || entry.scale !== scale) return;
-          entry.links = links;
-        })
-        .catch(() => {
-          // A stale failure must not delete an entry reserved by a newer
-          // layout — that would strand the page without link hit-testing.
-          if (!this.destroyed && epoch === this.linkEpoch && entry.scale === scale) {
-            this.linkCache.delete(page);
-          }
-        });
-    }
-  }
-
-  /** Re-layout (zoom/spread/resize) keeping the reading page anchored. */
   private relayoutAnchored(): void {
-    const session = this.session;
-    if (!session || !this.scrollEl) return;
-    // Preserve the reading line *within* the page, not just the page number —
-    // zooming while half-way down a page used to jump back to its top.
-    const fraction = session.fractionAtOffset(this.scrollEl.scrollTop);
-    this.applyLayout();
-    this.scrollEl.scrollTop = session.offsetForFraction(fraction);
-    // The scroll event re-syncs canvases; emit only the page (unchanged) locator.
+    this.viewerHandle?.update();
     this.emitLocator();
   }
 
   private handleResize(): void {
-    const scroll = this.scrollEl;
-    if (!scroll || !this.session) return;
-    const viewport = {
-      width: scroll.clientWidth,
-      height: scroll.clientHeight,
-    };
-    if (viewport.width < 1 || viewport.height < 1) return;
-    this.session.setViewport(viewport);
-    this.relayoutAnchored();
-  }
-
-  private onScroll(): void {
-    const session = this.session;
-    const scroll = this.scrollEl;
-    if (!session || !scroll || this.destroyed) return;
-    if (session.syncFromOffset(scroll.scrollTop)) {
-      this.emitLocator();
-    }
-    this.view?.sync(
-      session.currentLayout,
-      session.visibleRange(scroll.scrollTop, scroll.clientHeight),
-      this.dpr(),
-      session.rotation,
-    );
-    this.prefetchLinks();
+    this.viewerHandle?.update();
   }
 
   private onPanDown(e: PointerEvent): void {
@@ -390,10 +339,6 @@ export class PdfEngine implements ReaderEngine {
     if (now - this.lastWheelTurn < WHEEL_TURN_COOLDOWN_MS) return;
     this.lastWheelTurn = now;
     void (e.deltaY > 0 ? this.goForward() : this.goBackward());
-  }
-
-  private dpr(): number {
-    return typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
   }
 
   // ---- locator emission ----------------------------------------------------
@@ -446,15 +391,8 @@ export class PdfEngine implements ReaderEngine {
       e.preventDefault();
       return;
     }
-    // Link annotations next (§12 hardening): internal GoTo navigates, URIs
-    // flow to the onLink subscribers (useReaderEngine gates them to
-    // http/https via openExternal).
-    if (this.emitLinkHit(e)) {
-      e.preventDefault();
-      return;
-    }
     const target = e.target as HTMLElement | null;
-    if (target?.closest?.(".folio-pdf-textlayer span")) return;
+    if (target?.closest?.(".textLayer span, .folio-pdf-textlayer span")) return;
     if (this.clickCbs.size === 0) return;
     const info = this.clickInfo(e);
     for (const cb of this.clickCbs) {
@@ -463,38 +401,6 @@ export class PdfEngine implements ReaderEngine {
         return;
       }
     }
-  }
-
-  /** Hit-test one click against the prefetched link rects; returns true when
-   *  a link consumed the click (navigated internally or emitted onLink). */
-  private emitLinkHit(e: MouseEvent): boolean {
-    const target = e.target as HTMLElement | null;
-    const pagebox = target?.closest?.(".folio-pdf-pagebox") as HTMLElement | null;
-    if (!pagebox) return false;
-    const page = Number(pagebox.dataset.page);
-    const entry = this.linkCache.get(page);
-    if (!entry || entry.links.length === 0) return false;
-    const boxRect = pagebox.getBoundingClientRect();
-    const px = e.clientX - boxRect.left;
-    const py = e.clientY - boxRect.top;
-    for (const link of entry.links) {
-      const r = link.rect;
-      if (px < r.left || px > r.right || py < r.top || py > r.bottom) continue;
-      if (link.page !== null) {
-        this.jumpToPage(link.page);
-        // R4: internal moves land in the position history (Back toast).
-        for (const cb of this.internalLinkCbs) cb(hrefForPage(link.page));
-        return true;
-      }
-      if (link.url !== null) {
-        for (const cb of this.linkCbs) {
-          if (cb(link.url)) return true;
-        }
-        // No subscriber accepted the URL — treat as an inert click.
-        return false;
-      }
-    }
-    return false;
   }
 
   private handleContextMenu(e: MouseEvent): void {
@@ -536,8 +442,10 @@ export class PdfEngine implements ReaderEngine {
       range.startContainer.nodeType === 1
         ? (range.startContainer as HTMLElement)
         : range.startContainer.parentElement;
-    const pagebox = anchor?.closest?.(".folio-pdf-pagebox") as HTMLElement | null;
-    if (!pagebox) {
+    const pageEl = anchor?.closest?.(".page[data-page-number], .folio-pdf-pagebox") as
+      | HTMLElement
+      | null;
+    if (!pageEl) {
       this.emitSelection(null);
       return;
     }
@@ -547,7 +455,7 @@ export class PdfEngine implements ReaderEngine {
       this.emitSelection(null);
       return;
     }
-    const page = Number(pagebox.dataset.page);
+    const page = Number(pageEl.dataset.pageNumber ?? pageEl.dataset.page);
     if (!Number.isFinite(page)) {
       this.emitSelection(null);
       return;
@@ -624,7 +532,7 @@ export class PdfEngine implements ReaderEngine {
       sel.anchorNode?.nodeType === 1
         ? (sel.anchorNode as HTMLElement)
         : sel.anchorNode?.parentElement;
-    if (anchor?.closest?.(".folio-pdf-content")) {
+    if (anchor?.closest?.(".pdfViewer, .folio-pdf-content")) {
       e.preventDefault();
       e.clipboardData?.setData("text/plain", "");
     }
@@ -685,12 +593,14 @@ export class PdfEngine implements ReaderEngine {
    *  ReaderScreen's fixed-position popovers are anchored in). */
   private emitDecorationHit(e: MouseEvent): boolean {
     const target = e.target as HTMLElement | null;
-    const pagebox = target?.closest?.(".folio-pdf-pagebox") as HTMLElement | null;
-    if (!pagebox) return false;
-    const page = Number(pagebox.dataset.page);
+    const pageEl = target?.closest?.(".page[data-page-number], .folio-pdf-pagebox") as
+      | HTMLElement
+      | null;
+    if (!pageEl) return false;
+    const page = Number(pageEl.dataset.pageNumber ?? pageEl.dataset.page);
     const entries = this.allDecorationsFor(page);
     if (entries.length === 0) return false;
-    const boxRect = pagebox.getBoundingClientRect();
+    const boxRect = pageEl.getBoundingClientRect();
     if (boxRect.width <= 0 || boxRect.height <= 0) return false;
     const px = (e.clientX - boxRect.left) / boxRect.width;
     const py = (e.clientY - boxRect.top) / boxRect.height;
@@ -712,20 +622,30 @@ export class PdfEngine implements ReaderEngine {
   /** Paint one page's highlights by matching each quote against the page's
    *  text-layer spans and turning the DOM ranges into translucent rects. */
   private repaintPageDecorations(page: number): void {
-    const view = this.view;
-    const box = view?.pageBox(page);
+    const pageEl = this.viewerHandle?.getPageElement(page);
     const entries = this.allDecorationsFor(page);
-    if (!box) return;
-    box.decorations.replaceChildren();
+    if (!pageEl) return;
+    const doc = pageEl.ownerDocument;
+    const textLayer = pageEl.querySelector(".textLayer, .folio-pdf-textlayer") as HTMLElement | null;
+    let decorEl = pageEl.querySelector(".folio-pdf-decorations") as HTMLElement | null;
+    if (!decorEl) {
+      decorEl = doc.createElement("div");
+      decorEl.className = "folio-pdf-decorations";
+      if (textLayer && textLayer.parentElement === pageEl) {
+        pageEl.insertBefore(decorEl, textLayer);
+      } else {
+        pageEl.appendChild(decorEl);
+      }
+    }
+    decorEl.replaceChildren();
     for (const entry of entries) entry.rects = [];
     this.paintedPages.add(page);
-    if (!box.textAttached || entries.length === 0) return;
+    if (!textLayer || entries.length === 0) return;
 
-    const doc = box.decorations.ownerDocument;
-    const nodes = Array.from(box.text.querySelectorAll("span, br")) as HTMLElement[];
+    const nodes = Array.from(textLayer.querySelectorAll("span, br")) as HTMLElement[];
     if (nodes.length === 0) return;
     const spanTexts = nodes.map((el) => (el.tagName === "BR" ? "\n" : (el.textContent ?? "")));
-    const decorRect = box.decorations.getBoundingClientRect();
+    const decorRect = decorEl.getBoundingClientRect();
     if (decorRect.width <= 0 || decorRect.height <= 0) return;
 
     for (const entry of entries) {
@@ -754,7 +674,7 @@ export class PdfEngine implements ReaderEngine {
           div.style.width = `${Number((widthPct * 100).toFixed(4))}%`;
           div.style.height = `${Number((heightPct * 100).toFixed(4))}%`;
           div.style.backgroundColor = entry.color;
-          box.decorations.appendChild(div);
+          decorEl.appendChild(div);
           entry.rects.push({
             left: leftPct,
             top: topPct,
@@ -809,9 +729,9 @@ export class PdfEngine implements ReaderEngine {
 
   private jumpToPage(page: number): boolean {
     const session = this.session;
-    if (!session || !this.scrollEl) return false;
+    if (!session || !this.viewerHandle) return false;
     session.goToPage(page);
-    this.scrollEl.scrollTop = session.offsetForPage(session.page);
+    this.viewerHandle.currentPageNumber = session.page;
     this.emitLocator();
     return true;
   }
@@ -1046,11 +966,12 @@ export class PdfEngine implements ReaderEngine {
     this.destroyed = true;
     this.cleanupDom?.();
     this.cleanupDom = null;
-    this.view?.destroy();
-    this.view = null;
+    this.viewerHandle?.destroy();
+    this.viewerHandle = null;
+    this.viewerEl?.remove();
+    this.viewerEl = null;
     this.scrollEl?.remove();
     this.scrollEl = null;
-    this.contentEl = null;
     this.container = null;
     this.session = null;
     this.decorationsByGroup.clear();
@@ -1066,8 +987,6 @@ export class PdfEngine implements ReaderEngine {
     this.internalLinkCbs.clear();
     this.noterefCbs.clear();
     this.highlightCbs.clear();
-    this.linkCache.clear();
-    this.linkResolver = null;
     const opened = this.opened;
     this.opened = null;
     await opened?.destroy();
