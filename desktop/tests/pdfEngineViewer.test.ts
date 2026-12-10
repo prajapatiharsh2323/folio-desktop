@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { DEFAULT_PDF_READER_PREFS } from "../src/model/formatPrefs";
 import type { EngineOpenProgress, ReaderLocator } from "../src/reader/ReaderEngine";
 import type { ReadingPrefs } from "../src/model/types";
 
@@ -19,12 +22,15 @@ const BASE_PREFS: ReadingPrefs = {
   brightness: 1,
 };
 
-const { mockDestroyViewer, mockDestroyDoc, triggerEvents } = vi.hoisted(() => ({
+const { mockDestroyViewer, mockDestroyDoc, mockNextPage, mockPrevPage, triggerEvents } = vi.hoisted(() => ({
   mockDestroyViewer: vi.fn(),
   mockDestroyDoc: vi.fn(async () => {}),
+  mockNextPage: vi.fn(() => true),
+  mockPrevPage: vi.fn(() => true),
   triggerEvents: {
     onPagesInit: null as (() => void) | null,
     onPageChanging: null as ((page: number) => void) | null,
+    handle: null as Record<string, unknown> | null,
   },
 }));
 
@@ -61,7 +67,7 @@ vi.mock("../src/pdf/pdfjsAdapter", () => ({
     let spread = 0;
     // Simulate async pagesinit
     setTimeout(() => opts.onPagesInit?.(), 10);
-    return {
+    const handle = {
       get pagesCount() {
         return 5;
       },
@@ -82,6 +88,9 @@ vi.mock("../src/pdf/pdfjsAdapter", () => ({
       },
       set currentScaleValue(v: string) {
         scaleVal = v;
+        const parsed = Number(v);
+        if (Number.isFinite(parsed) && parsed > 0) scale = parsed;
+        else if (v === "page-actual") scale = 1;
       },
       get pagesRotation() {
         return rot;
@@ -102,14 +111,16 @@ vi.mock("../src/pdf/pdfjsAdapter", () => ({
         spread = v;
       },
       updateScale: vi.fn(),
-      nextPage: vi.fn(() => true),
-      previousPage: vi.fn(() => true),
+      nextPage: mockNextPage,
+      previousPage: mockPrevPage,
       scrollPageIntoView: vi.fn(),
       getPageElement: vi.fn(() => null),
       clearSelection: vi.fn(),
       update: vi.fn(),
       destroy: mockDestroyViewer,
     };
+    triggerEvents.handle = handle;
+    return handle;
   }),
 }));
 
@@ -140,5 +151,108 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     await engine.destroy();
     expect(mockDestroyViewer).toHaveBeenCalledTimes(1);
     expect(mockDestroyDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps zoom presets, steps by 1.2 without snapping, and clamps 25%..400% (P1-3)", async () => {
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS);
+    const container = document.createElement("div");
+    await engine.open(container);
+    const h = triggerEvents.handle as { currentScaleValue: string; currentScale: number };
+
+    await engine.setZoom("fit-width");
+    expect(h.currentScaleValue).toBe("page-width");
+
+    await engine.setZoom("fit-page");
+    expect(h.currentScaleValue).toBe("page-fit");
+
+    await engine.setZoom(1);
+    expect(h.currentScaleValue).toBe("page-actual");
+    expect(engine.getZoom()).toBe(1);
+
+    await engine.zoomBy(-1);
+    expect(h.currentScale).toBeCloseTo(1 / 1.2, 2);
+    expect(h.currentScaleValue).not.toBe("page-width");
+
+    for (let i = 0; i < 15; i++) await engine.zoomBy(-1);
+    expect(h.currentScale).toBeGreaterThanOrEqual(0.25);
+
+    for (let i = 0; i < 30; i++) await engine.zoomBy(1);
+    expect(h.currentScale).toBeLessThanOrEqual(4);
+
+    await engine.destroy();
+  });
+
+  it("maps flow, spread, coverFirst, and rotation to PDFViewer (P1-3)", async () => {
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), {
+      ...BASE_PREFS,
+      flow: "paginated",
+      spread: "both",
+    });
+    const container = document.createElement("div");
+    await engine.open(container);
+    const h = triggerEvents.handle as {
+      scrollMode: number;
+      spreadMode: number;
+      pagesRotation: number;
+    };
+
+    expect(h.scrollMode).toBe(3); // ScrollMode.PAGE
+    expect(h.spreadMode).toBe(1); // SpreadMode.ODD
+
+    await engine.applyPdfPrefs({
+      ...DEFAULT_PDF_READER_PREFS,
+      coverFirst: true,
+      rotation: 90,
+      direction: "rtl",
+    });
+    expect(h.spreadMode).toBe(2); // SpreadMode.EVEN
+    expect(h.pagesRotation).toBe(90);
+
+    await engine.applyPrefs({ ...BASE_PREFS, flow: "scrolled", spread: "none" });
+    expect(h.scrollMode).toBe(0); // ScrollMode.VERTICAL
+    expect(h.spreadMode).toBe(0); // SpreadMode.NONE
+
+    const css = readFileSync(resolve(__dirname, "../src/styles/pdf.css"), "utf8");
+    expect(css).toMatch(/\.folio-pdf\[data-pdf-direction="rtl"\]\s+\.pdfViewer\s+\.spread/);
+
+    await engine.destroy();
+  });
+
+  it("scrolls within a tall page in Paged mode and turns only at top/bottom (P1-3)", async () => {
+    mockNextPage.mockClear();
+    mockPrevPage.mockClear();
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), {
+      ...BASE_PREFS,
+      flow: "paginated",
+    });
+    const container = document.createElement("div");
+    await engine.open(container);
+    const scrollEl = container.querySelector(".folio-pdf-scroll") as HTMLDivElement;
+    Object.defineProperty(scrollEl, "clientHeight", { value: 720, configurable: true });
+    Object.defineProperty(scrollEl, "scrollHeight", { value: 1400, configurable: true });
+    scrollEl.scrollTop = 0;
+
+    // Not at bottom yet: wheel down should NOT turn page
+    const ev1 = new WheelEvent("wheel", { deltaY: 100, cancelable: true });
+    scrollEl.dispatchEvent(ev1);
+    expect(mockNextPage).not.toHaveBeenCalled();
+    expect(ev1.defaultPrevented).toBe(false);
+
+    // At bottom: wheel down turns page
+    scrollEl.scrollTop = 680;
+    const ev2 = new WheelEvent("wheel", { deltaY: 100, cancelable: true });
+    scrollEl.dispatchEvent(ev2);
+    expect(mockNextPage).toHaveBeenCalledTimes(1);
+    expect(ev2.defaultPrevented).toBe(true);
+
+    // At top: wheel up turns back (after cooldown)
+    await new Promise((r) => setTimeout(r, 270));
+    scrollEl.scrollTop = 0;
+    const ev3 = new WheelEvent("wheel", { deltaY: -100, cancelable: true });
+    scrollEl.dispatchEvent(ev3);
+    expect(mockPrevPage).toHaveBeenCalledTimes(1);
+    expect(ev3.defaultPrevented).toBe(true);
+
+    await engine.destroy();
   });
 });

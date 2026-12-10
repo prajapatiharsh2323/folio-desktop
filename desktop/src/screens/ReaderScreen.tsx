@@ -883,6 +883,7 @@ export function ReaderScreen() {
     showNavNotice,
     announceBookmark,
     setChromeVisible,
+    rtl: isPdf ? pdfPrefs?.direction === "rtl" : undefined,
   });
 
   const handleCopySelection = useCallback(

@@ -70,6 +70,7 @@ interface UseReaderKeyboardOptions {
   showNavNotice: (message: string) => void;
   announceBookmark: (result: BookmarkResult) => void;
   setChromeVisible: Dispatch<SetStateAction<boolean>>;
+  rtl?: boolean;
 }
 
 export function useReaderKeyboard({
@@ -103,6 +104,7 @@ export function useReaderKeyboard({
   showNavNotice,
   announceBookmark,
   setChromeVisible,
+  rtl: rtlOverride = false,
 }: UseReaderKeyboardOptions): void {
   useEffect(() => {
     if (!doc) return;
@@ -132,9 +134,9 @@ export function useReaderKeyboard({
         reportNavigation(nav.goToPercent(percent, "keyboard"), "Couldn't jump to that position.");
       };
 
-      // X5: in RTL locales (e.g. Arabic) right-to-left progression flips the
-      // plain arrow keys; Alt+Left/Right keep their history meanings.
-      const rtl = isRtlLocale(useLocaleStore.getState().locale);
+      // X5: in RTL locales (e.g. Arabic) or RTL PDF spreads, right-to-left
+      // progression flips the plain arrow keys; Alt+Left/Right keep their history meanings.
+      const rtl = rtlOverride || isRtlLocale(useLocaleStore.getState().locale);
 
       switch (event.key) {
         case "ArrowRight":
@@ -316,5 +318,6 @@ export function useReaderKeyboard({
     showNavNotice,
     announceBookmark,
     setChromeVisible,
+    rtlOverride,
   ]);
 }

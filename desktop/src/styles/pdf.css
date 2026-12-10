@@ -232,6 +232,13 @@
   background: #6b6b6b;
 }
 
+.folio-pdf[data-pdf-direction="rtl"] .pdfViewer .spread {
+  direction: rtl;
+}
+.folio-pdf[data-pdf-direction="rtl"] .pdfViewer .spread .page {
+  direction: ltr;
+}
+
 /* ---- Clicked-highlight popover (R5, hardening §12): fixed menu over the
    canvas with note/ remove actions; item styles shared with the reduced
    context menu (.folio-reader-menu__item, reader.css). */

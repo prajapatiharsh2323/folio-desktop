@@ -80,6 +80,9 @@ export class PdfEngine implements ReaderEngine {
   private panMode = false;
   private panStart: { x: number; y: number; left: number; top: number } | null = null;
   private pointerDownPos: { x: number; y: number } | null = null;
+  private zoomMode: "fit-width" | "fit-page" | number = "fit-width";
+  private coverFirst = false;
+  private rotation: 0 | 90 | 180 | 270 = 0;
   private lastLocator: ReaderLocator | null = null;
   private selectionTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSelectionKey: string | null = null;
@@ -289,11 +292,6 @@ export class PdfEngine implements ReaderEngine {
 
   // ---- geometry -----------------------------------------------------------
 
-  private relayoutAnchored(): void {
-    this.viewerHandle?.update();
-    this.emitLocator();
-  }
-
   private handleResize(): void {
     this.viewerHandle?.update();
   }
@@ -331,9 +329,13 @@ export class PdfEngine implements ReaderEngine {
    *  and horizontal gestures are left alone. Continuous mode keeps native
    *  scrolling in `onScroll`. */
   private handleWheel(e: WheelEvent): void {
-    const session = this.session;
-    if (!session || session.flow !== "paginated" || e.ctrlKey || e.metaKey) return;
+    const scroll = this.scrollEl;
+    if (!scroll || this.prefs.flow !== "paginated" || e.ctrlKey || e.metaKey) return;
     if (Math.abs(e.deltaY) < 1) return;
+    const atTop = scroll.scrollTop <= 2;
+    const atBottom = scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2;
+    if (e.deltaY > 0 && !atBottom) return;
+    if (e.deltaY < 0 && !atTop) return;
     e.preventDefault();
     const now = Date.now();
     if (now - this.lastWheelTurn < WHEEL_TURN_COOLDOWN_MS) return;
@@ -737,17 +739,13 @@ export class PdfEngine implements ReaderEngine {
   }
 
   async goForward(): Promise<boolean> {
-    const session = this.session;
-    if (!session) return false;
-    const next = session.stepPage(session.page, 1);
-    return next === session.page ? false : this.jumpToPage(next);
+    if (!this.viewerHandle) return false;
+    return this.viewerHandle.nextPage();
   }
 
   async goBackward(): Promise<boolean> {
-    const session = this.session;
-    if (!session) return false;
-    const previous = session.stepPage(session.page, -1);
-    return previous === session.page ? false : this.jumpToPage(previous);
+    if (!this.viewerHandle) return false;
+    return this.viewerHandle.previousPage();
   }
 
   async scrollStep(direction: 1 | -1): Promise<boolean> {
@@ -864,22 +862,56 @@ export class PdfEngine implements ReaderEngine {
   // ---- zoom ------------------------------------------------------------------
 
   async setZoom(zoom: "fit-width" | "fit-page" | number): Promise<void> {
-    if (!this.session) return;
-    this.session.setZoom(zoom);
-    this.relayoutAnchored();
+    this.zoomMode = zoom;
+    if (!this.viewerHandle) return;
+    if (zoom === "fit-width") {
+      this.viewerHandle.currentScaleValue = "page-width";
+    } else if (zoom === "fit-page") {
+      this.viewerHandle.currentScaleValue = "page-fit";
+    } else if (zoom === 1) {
+      this.viewerHandle.currentScaleValue = "page-actual";
+    } else {
+      const clamped = Math.min(4, Math.max(0.25, zoom));
+      this.zoomMode = clamped;
+      this.viewerHandle.currentScaleValue = String(Math.round(clamped * 1000) / 1000);
+    }
+    this.emitLocator();
   }
 
   async zoomBy(direction: 1 | -1): Promise<void> {
-    if (!this.session) return;
-    this.session.zoomBy(direction);
-    this.relayoutAnchored();
+    if (!this.viewerHandle) return;
+    const current = this.viewerHandle.currentScale || 1;
+    const next = Math.min(4, Math.max(0.25, direction > 0 ? current * 1.2 : current / 1.2));
+    const rounded = Math.round(next * 1000) / 1000;
+    this.zoomMode = rounded;
+    this.viewerHandle.currentScaleValue = String(rounded);
+    this.emitLocator();
   }
 
   getZoom(): "fit-width" | "fit-page" | number | null {
-    return this.session?.zoom ?? null;
+    return this.viewerHandle ? this.zoomMode : (this.session?.zoom ?? null);
   }
 
   // ---- preferences -------------------------------------------------------------
+
+  private applyViewerModes(): void {
+    const handle = this.viewerHandle;
+    if (!handle) return;
+    // ScrollMode: VERTICAL = 0, PAGE = 3
+    const wantScroll = this.prefs.flow === "paginated" ? 3 : 0;
+    if (handle.scrollMode !== wantScroll) handle.scrollMode = wantScroll;
+
+    // SpreadMode: NONE = 0, ODD = 1, EVEN = 2
+    const wideEnough = (this.scrollEl?.clientWidth ?? 0) >= 1000;
+    const twoPage =
+      this.prefs.spread === "both" || (this.prefs.spread === "auto" && wideEnough);
+    const wantSpread = twoPage ? (this.coverFirst ? 2 : 1) : 0;
+    if (handle.spreadMode !== wantSpread) handle.spreadMode = wantSpread;
+
+    if (handle.pagesRotation !== this.rotation) {
+      handle.pagesRotation = this.rotation;
+    }
+  }
 
   async applyPrefs(prefs: ReadingPrefs): Promise<void> {
     this.prefs = prefs;
@@ -893,18 +925,11 @@ export class PdfEngine implements ReaderEngine {
     container.style.setProperty("--pdf-page-bg", theme.pageBg);
     container.style.setProperty("--pdf-page-text", theme.pageText);
 
+    this.applyViewerModes();
     const session = this.session;
     if (!session) return;
-    let relayout = false;
-    if (session.spreadPref !== prefs.spread) {
-      session.setSpreadPref(prefs.spread);
-      relayout = true;
-    }
-    if (session.flow !== prefs.flow) {
-      session.setFlow(prefs.flow);
-      relayout = true;
-    }
-    if (relayout) this.relayoutAnchored();
+    session.setSpreadPref(prefs.spread);
+    session.setFlow(prefs.flow);
   }
 
   async setPanMode(enabled: boolean): Promise<void> {
@@ -945,20 +970,16 @@ export class PdfEngine implements ReaderEngine {
     container.classList.toggle("folio-pdf--focus-workspace", prefs.focusWorkspace);
     if (this.panMode !== prefs.pan) void this.setPanMode(prefs.pan);
 
+    this.rotation = prefs.rotation;
+    this.coverFirst = prefs.coverFirst;
+    this.applyViewerModes();
+
     const session = this.session;
     if (!session) return;
-    let relayout = false;
-    if (session.rotation !== prefs.rotation) {
-      session.setRotation(prefs.rotation);
-      relayout = true;
-    }
-    if (session.pageSpacingValue !== prefs.pageSpacing) {
-      session.setPageSpacing(prefs.pageSpacing);
-      relayout = true;
-    }
+    session.setRotation(prefs.rotation);
+    session.setPageSpacing(prefs.pageSpacing);
     session.setDirection(prefs.direction);
     session.setCoverFirst(prefs.coverFirst);
-    if (relayout) this.relayoutAnchored();
   }
 
   async destroy(): Promise<void> {
