@@ -19,9 +19,11 @@ export interface PdfSearchHit {
   chapterTitle: string;
   snippet: SnippetParts;
   locator: string;
+  anchor: { quote: string; prefix: string; suffix: string };
 }
 
 const SNIPPET_CONTEXT = 48;
+const ANCHOR_CONTEXT = 32;
 
 function snippetFor(text: string, at: number, needleLength: number): SnippetParts {
   const from = Math.max(0, at - SNIPPET_CONTEXT);
@@ -48,14 +50,20 @@ export function findPdfSearchHits(
   const hits: PdfSearchHit[] = [];
   for (const page of pages) {
     if (hits.length >= max) break;
-    const haystack = page.text.replace(/\s+/g, " ").toLowerCase();
+    const normalized = page.text.replace(/\s+/g, " ");
+    const haystack = normalized.toLowerCase();
     let at = haystack.indexOf(needle);
     while (at >= 0 && hits.length < max) {
       hits.push({
         page: page.page,
         chapterTitle: page.title?.trim() ? page.title : `Page ${page.page}`,
-        snippet: snippetFor(page.text.replace(/\s+/g, " "), at, needle.length),
+        snippet: snippetFor(normalized, at, needle.length),
         locator: `page-${page.page}`,
+        anchor: {
+          quote: normalized.slice(at, at + needle.length),
+          prefix: normalized.slice(Math.max(0, at - ANCHOR_CONTEXT), at),
+          suffix: normalized.slice(at + needle.length, at + needle.length + ANCHOR_CONTEXT),
+        },
       });
       at = haystack.indexOf(needle, at + needle.length);
     }

@@ -169,10 +169,10 @@ export function matchContextScore(
   const suffix = norm(window.suffix);
   let score = 0;
   if (storedPrefix && prefix) {
-    score += prefix.includes(storedPrefix) || storedPrefix.includes(prefix) ? 2 : -2;
+    score += prefix.endsWith(storedPrefix) || storedPrefix.endsWith(prefix) ? 2 : -2;
   }
   if (storedSuffix && suffix) {
-    score += suffix.includes(storedSuffix) || storedSuffix.includes(suffix) ? 2 : -2;
+    score += suffix.startsWith(storedSuffix) || storedSuffix.startsWith(suffix) ? 2 : -2;
   }
   return score;
 }

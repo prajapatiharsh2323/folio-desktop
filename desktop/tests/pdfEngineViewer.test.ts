@@ -309,4 +309,69 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     session.goToPage(4);
     expect(session.locator("page-4").chapterHref).toBe("page-2");
   });
+
+  it("includes quote/prefix/suffix anchor in PDF search hits and scrolls to exact match in goAnchored (P1-5)", async () => {
+    const { findPdfSearchHits } = await import("../src/pdf/pdfSearch");
+    const hits = findPdfSearchHits(
+      [{ page: 1, text: "alpha light beta and gamma light delta" }],
+      "light",
+    );
+    expect(hits).toHaveLength(2);
+    expect((hits[1] as unknown as { anchor?: { quote: string; prefix: string; suffix: string } }).anchor).toEqual({
+      quote: "light",
+      prefix: "alpha light beta and gamma ",
+      suffix: " delta",
+    });
+
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS);
+    const container = document.createElement("div");
+    await engine.open(container);
+    const scrollEl = container.querySelector(".folio-pdf-scroll") as HTMLDivElement;
+    Object.defineProperty(scrollEl, "clientHeight", { value: 400, configurable: true });
+    scrollEl.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 600, height: 400, right: 600, bottom: 400 } as DOMRect);
+    scrollEl.scrollTop = 0;
+
+    // Build a mock page 1 with two occurrences of "light" at y=100 and y=900
+    const pageEl = document.createElement("div");
+    pageEl.className = "page";
+    pageEl.dataset.pageNumber = "1";
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    const s1 = document.createElement("span");
+    s1.textContent = "alpha light beta and ";
+    const s2 = document.createElement("span");
+    s2.textContent = "gamma light delta";
+    textLayer.append(s1, s2);
+    pageEl.appendChild(textLayer);
+    (triggerEvents.handle as { getPageElement: (p: number) => HTMLElement | null }).getPageElement =
+      (p) => (p === 1 ? pageEl : null);
+
+    const origCreateRange = document.createRange.bind(document);
+    const spy = vi.spyOn(document, "createRange").mockImplementation(() => {
+      const r = origCreateRange();
+      r.getBoundingClientRect = () => {
+        const isSecond = r.startContainer === s2.firstChild;
+        return {
+          left: 50,
+          top: isSecond ? 900 : 100,
+          width: 40,
+          height: 20,
+          right: 90,
+          bottom: isSecond ? 920 : 120,
+        } as DOMRect;
+      };
+      return r;
+    });
+
+    try {
+      const ok = await engine.goAnchored("light", "alpha light beta and gamma ", " delta");
+      expect(ok).toBe(true);
+      // Centered: 900 - 400/2 + 20/2 = 710
+      expect(scrollEl.scrollTop).toBe(710);
+    } finally {
+      spy.mockRestore();
+      await engine.destroy();
+    }
+  });
 });

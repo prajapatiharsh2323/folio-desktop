@@ -83,6 +83,12 @@ export class PdfEngine implements ReaderEngine {
   private zoomMode: "fit-width" | "fit-page" | number = "fit-width";
   private coverFirst = false;
   private rotation: 0 | 90 | 180 | 270 = 0;
+  private pendingAnchorScroll: {
+    page: number;
+    quote: string;
+    prefix: string;
+    suffix: string;
+  } | null = null;
   private lastLocator: ReaderLocator | null = null;
   private selectionTimer: ReturnType<typeof setTimeout> | null = null;
   private lastSelectionKey: string | null = null;
@@ -213,7 +219,13 @@ export class PdfEngine implements ReaderEngine {
         this.emitLocator();
       },
       onTextLayerRendered: (pageNumber) => {
-        if (!this.destroyed) this.repaintPageDecorations(pageNumber);
+        if (this.destroyed) return;
+        this.repaintPageDecorations(pageNumber);
+        if (this.pendingAnchorScroll && this.pendingAnchorScroll.page === pageNumber) {
+          const pending = this.pendingAnchorScroll;
+          this.pendingAnchorScroll = null;
+          this.scrollToAnchoredMatch(pending.page, pending.quote, pending.prefix, pending.suffix);
+        }
       },
       onExternalLink: (url) => {
         for (const cb of this.linkCbs) {
@@ -730,7 +742,55 @@ export class PdfEngine implements ReaderEngine {
       chapterTitle: hit.chapterTitle,
       snippet: hit.snippet,
       locator: hit.locator,
+      anchor: hit.anchor,
     }));
+  }
+
+  async goAnchored(quote: string, prefix: string, suffix: string): Promise<boolean> {
+    if (!this.viewerHandle || !this.scrollEl || !quote.trim()) return false;
+    const page = this.session?.page ?? this.viewerHandle.currentPageNumber ?? 1;
+    if (this.scrollToAnchoredMatch(page, quote, prefix, suffix)) {
+      this.pendingAnchorScroll = null;
+      return true;
+    }
+    this.pendingAnchorScroll = { page, quote, prefix, suffix };
+    return true;
+  }
+
+  private scrollToAnchoredMatch(
+    page: number,
+    quote: string,
+    prefix: string,
+    suffix: string,
+  ): boolean {
+    const scroll = this.scrollEl;
+    const pageEl = this.viewerHandle?.getPageElement(page);
+    if (!scroll || !pageEl) return false;
+    const textLayer = pageEl.querySelector(".textLayer, .folio-pdf-textlayer") as HTMLElement | null;
+    if (!textLayer) return false;
+    const nodes = Array.from(textLayer.querySelectorAll("span, br")) as HTMLElement[];
+    if (nodes.length === 0) return false;
+    const spanTexts = nodes.map((el) => (el.tagName === "BR" ? "\n" : (el.textContent ?? "")));
+    const matches = bestQuoteOccurrence(spanTexts, quote, { prefix, suffix }, MAX_HITS_PER_PAGE);
+    if (matches.length === 0) return false;
+    const match = matches[0];
+    const startNode = textNodeFor(nodes[match.startSpan]);
+    const endNode = textNodeFor(nodes[match.endSpan]);
+    if (!startNode || !endNode) return false;
+    const doc = pageEl.ownerDocument;
+    const range = doc.createRange();
+    try {
+      range.setStart(startNode, match.startOffset);
+      range.setEnd(endNode, match.endOffset + 1);
+    } catch {
+      return false;
+    }
+    const rect = range.getBoundingClientRect();
+    range.detach?.();
+    if (rect.width <= 0 && rect.height <= 0) return false;
+    const scrollRect = scroll.getBoundingClientRect();
+    scroll.scrollTop += rect.top - scrollRect.top - scrollRect.height / 2 + rect.height / 2;
+    return true;
   }
 
   // ---- ReaderEngine seam ----------------------------------------------------
