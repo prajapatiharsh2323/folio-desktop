@@ -41,6 +41,9 @@ export const pdfAssetUrls = {
   get standardFonts(): string {
     return `${import.meta.env.BASE_URL}pdfjs/standard_fonts/`;
   },
+  get images(): string {
+    return `${import.meta.env.BASE_URL}pdfjs/images/`;
+  },
   get wasm(): string {
     return `${import.meta.env.BASE_URL}pdfjs/wasm/`;
   },
@@ -194,7 +197,235 @@ export function textLayerViewport(
   return page.getViewport({ scale, rotation: totalRotation });
 }
 
-// ---- link annotations (hardening phase, plan §12) ---------------------------
+export interface PdfViewerHandle {
+  readonly pagesCount: number;
+  currentPageNumber: number;
+  currentScale: number;
+  currentScaleValue: string;
+  pagesRotation: number;
+  scrollMode: number;
+  spreadMode: number;
+  updateScale(options?: {
+    drawingDelay?: number;
+    scaleFactor?: number;
+    steps?: number;
+    origin?: [number, number];
+  }): void;
+  nextPage(): boolean;
+  previousPage(): boolean;
+  scrollPageIntoView(pageNumber: number): void;
+  getPageElement(pageNumber: number): HTMLElement | null;
+  clearSelection(): void;
+  update(): void;
+  destroy(): void;
+}
+
+export interface CreatePdfViewerOptions {
+  container: HTMLDivElement;
+  viewer: HTMLDivElement;
+  doc: PDFDocumentProxy;
+  onExternalLink?: (url: string) => void;
+  onInternalLink?: (pageNumber: number) => void;
+  onPagesInit?: () => void;
+  onPageChanging?: (pageNumber: number) => void;
+  onPageRendered?: (pageNumber: number, pageDiv: HTMLElement) => void;
+  onTextLayerRendered?: (pageNumber: number, textLayerDiv: HTMLElement) => void;
+  onScaleChanging?: (scale: number, presetValue?: string) => void;
+}
+
+type PdfViewerModule = typeof import("pdfjs-dist/web/pdf_viewer.mjs");
+let viewerModulePromise: Promise<PdfViewerModule> | null = null;
+
+/**
+ * Lazy-load pdfjs-dist/web/pdf_viewer.mjs and its CSS.
+ * Assigns globalThis.pdfjsLib first as required by pdf_viewer.mjs 6.x.
+ */
+export async function loadPdfViewer(): Promise<{
+  lib: PdfjsLib & {
+    AnnotationMode: Record<string, number>;
+    AnnotationEditorType: Record<string, number>;
+  };
+  viewerMod: PdfViewerModule;
+}> {
+  const lib = (await loadPdfjs()) as PdfjsLib & {
+    AnnotationMode: Record<string, number>;
+    AnnotationEditorType: Record<string, number>;
+  };
+  if (!viewerModulePromise) {
+    (globalThis as Record<string, unknown>).pdfjsLib = lib;
+    viewerModulePromise = Promise.all([
+      import("pdfjs-dist/web/pdf_viewer.mjs"),
+      import("pdfjs-dist/web/pdf_viewer.css"),
+    ]).then(([mod]) => mod);
+    viewerModulePromise.catch(() => {
+      viewerModulePromise = null;
+    });
+  }
+  const viewerMod = await viewerModulePromise;
+  return { lib, viewerMod };
+}
+
+/**
+ * Create an official pdf.js PDFViewer instance with scripting, XFA, forms,
+ * and annotation editing disabled. External links are intercepted and routed
+ * through `onExternalLink` (which callers gate to http/https).
+ */
+export async function createPdfViewer(
+  options: CreatePdfViewerOptions,
+): Promise<PdfViewerHandle> {
+  const { lib, viewerMod } = await loadPdfViewer();
+  const eventBus = new viewerMod.EventBus();
+  const linkService = new viewerMod.PDFLinkService({
+    eventBus,
+    ignoreDestinationZoom: true,
+  });
+
+  // Intercept external link attributes so clicks route through onExternalLink
+  // instead of navigating the webview.
+  const origGoToDest = linkService.goToDestination.bind(linkService);
+  linkService.goToDestination = async (dest: string | unknown[]) => {
+    const before = linkService.page;
+    await origGoToDest(dest);
+    if (linkService.page !== before) {
+      options.onInternalLink?.(linkService.page);
+    }
+  };
+  const origGoToPage = linkService.goToPage.bind(linkService);
+  linkService.goToPage = (val: number | string) => {
+    const before = linkService.page;
+    origGoToPage(val);
+    if (linkService.page !== before) {
+      options.onInternalLink?.(linkService.page);
+    }
+  };
+
+  const viewer = new viewerMod.PDFViewer({
+    container: options.container,
+    viewer: options.viewer,
+    eventBus,
+    linkService,
+    annotationMode: lib.AnnotationMode.ENABLE,
+    annotationEditorMode: lib.AnnotationEditorType.DISABLE,
+    imageResourcesPath: pdfAssetUrls.images,
+    enablePermissions: false,
+    enableDetailCanvas: true,
+  });
+  linkService.setViewer(viewer);
+
+  const onLinkClick = (e: MouseEvent) => {
+    const anchor = (e.target as HTMLElement | null)?.closest?.("a[href]") as
+      | HTMLAnchorElement
+      | null;
+    if (!anchor) return;
+    const href = anchor.getAttribute("href");
+    if (!href || href.startsWith("#")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    options.onExternalLink?.(href);
+  };
+  options.viewer.addEventListener("click", onLinkClick);
+
+  const onPagesInit = () => options.onPagesInit?.();
+  const onPageChanging = (evt: { pageNumber: number }) =>
+    options.onPageChanging?.(evt.pageNumber);
+  const onPageRendered = (evt: { pageNumber: number; source: { div?: HTMLElement } }) => {
+    if (evt.source?.div) options.onPageRendered?.(evt.pageNumber, evt.source.div);
+  };
+  const onTextLayerRendered = (evt: {
+    pageNumber: number;
+    source: { textLayer?: { div?: HTMLElement } };
+  }) => {
+    const div = evt.source?.textLayer?.div;
+    if (div) options.onTextLayerRendered?.(evt.pageNumber, div);
+  };
+  const onScaleChanging = (evt: { scale: number; presetValue?: string }) =>
+    options.onScaleChanging?.(evt.scale, evt.presetValue);
+
+  eventBus.on("pagesinit", onPagesInit);
+  eventBus.on("pagechanging", onPageChanging);
+  eventBus.on("pagerendered", onPageRendered);
+  eventBus.on("textlayerrendered", onTextLayerRendered);
+  eventBus.on("scalechanging", onScaleChanging);
+
+  viewer.setDocument(options.doc);
+  linkService.setDocument(options.doc);
+
+  return {
+    get pagesCount() {
+      return viewer.pagesCount;
+    },
+    get currentPageNumber() {
+      return viewer.currentPageNumber;
+    },
+    set currentPageNumber(val: number) {
+      viewer.currentPageNumber = val;
+    },
+    get currentScale() {
+      return viewer.currentScale;
+    },
+    set currentScale(val: number) {
+      viewer.currentScale = val;
+    },
+    get currentScaleValue() {
+      return viewer.currentScaleValue;
+    },
+    set currentScaleValue(val: string) {
+      viewer.currentScaleValue = val;
+    },
+    get pagesRotation() {
+      return viewer.pagesRotation;
+    },
+    set pagesRotation(val: number) {
+      viewer.pagesRotation = val;
+    },
+    get scrollMode() {
+      return viewer.scrollMode;
+    },
+    set scrollMode(val: number) {
+      viewer.scrollMode = val;
+    },
+    get spreadMode() {
+      return viewer.spreadMode;
+    },
+    set spreadMode(val: number) {
+      viewer.spreadMode = val;
+    },
+    updateScale(opts) {
+      viewer.updateScale(opts);
+    },
+    nextPage() {
+      return viewer.nextPage();
+    },
+    previousPage() {
+      return viewer.previousPage();
+    },
+    scrollPageIntoView(pageNumber: number) {
+      viewer.scrollPageIntoView({ pageNumber });
+    },
+    getPageElement(pageNumber: number) {
+      const pv = viewer.getPageView(pageNumber - 1) as { div?: HTMLElement } | undefined;
+      return pv?.div ?? null;
+    },
+    clearSelection() {
+      viewer.clearSelection();
+    },
+    update() {
+      viewer.update();
+    },
+    destroy() {
+      options.viewer.removeEventListener("click", onLinkClick);
+      eventBus.off("pagesinit", onPagesInit);
+      eventBus.off("pagechanging", onPageChanging);
+      eventBus.off("pagerendered", onPageRendered);
+      eventBus.off("textlayerrendered", onTextLayerRendered);
+      eventBus.off("scalechanging", onScaleChanging);
+      viewer.cleanup();
+      viewer.setDocument(null);
+      linkService.setDocument(null);
+      options.viewer.replaceChildren();
+    },
+  };
+}
 
 /** One clickable link region on a page, in CSS px relative to the page box
  *  origin, with exactly one target: internal `page` (1-based) or external

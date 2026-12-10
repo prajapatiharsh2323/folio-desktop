@@ -28,7 +28,8 @@ security advisory history is tracked in
 
 The bundled pdf.js runtime also carries these third-party components, whose
 licences ship inside `node_modules/pdfjs-dist` (`cmaps/`, `standard_fonts/`,
-`wasm/` are copied into the application bundle by the build):
+`wasm/`, `web/pdf_viewer.mjs`, `web/pdf_viewer.css`, and `web/images/` are
+copied into or bundled into the application by the build):
 
 - Adobe CMaps (`cmaps/*.bcmap`) — Adobe Systems licensing terms.
 - Standard font data (`standard_fonts/*`) — see the `LICENSE_*` files.
