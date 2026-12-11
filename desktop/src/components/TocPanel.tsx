@@ -25,6 +25,8 @@ export interface TocPanelProps {
   onRemoveBookmark?: (id: string) => Promise<unknown> | void;
   onDeleteAnnotation?: (id: string) => Promise<unknown> | void;
   onEditNote?: (annotation: Annotation) => void;
+  /** Annotation IDs whose quote/anchor could not be located on the rendered page. */
+  unlocatedAnnotationIds?: Set<string>;
 }
 
 function withoutFragment(href: string): string {
@@ -88,6 +90,7 @@ export function TocPanel({
   onRemoveBookmark,
   onDeleteAnnotation,
   onEditNote,
+  unlocatedAnnotationIds,
 }: TocPanelProps) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
   const [searchQuery, setSearchQuery] = useState("");
@@ -547,6 +550,9 @@ export function TocPanel({
                           <span className="folio-workspace-card__tag">
                             {isNote ? "Note" : "Highlight"}
                           </span>
+                          {unlocatedAnnotationIds?.has(item.id) && (
+                            <span className="folio-workspace-card__unlocated">Not located</span>
+                          )}
                           <span className="folio-workspace-card__title">{chapterTitle}</span>
                         </div>
 

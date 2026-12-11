@@ -28,6 +28,15 @@ interface CompiledSpans {
   spanLengths: number[];
 }
 
+function normalizeNeedle(value: string): string {
+  return value
+    .replace(/(\S)[-\u00ad][ \t\r]*\n[ \t\r]*/g, "$1")
+    .normalize("NFKC")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 function compile(spans: string[]): CompiledSpans {
   const raw = spans.join("");
   const spanStarts: number[] = [];
@@ -45,6 +54,13 @@ function compile(spans: string[]): CompiledSpans {
   const map: number[] = [];
   for (let i = 0; i < raw.length; i++) {
     const ch = raw[i];
+    if ((ch === "-" || ch === "\u00ad") && i > 0 && !/\s/.test(raw[i - 1])) {
+      const eol = /^[ \t\r]*\n[ \t\r]*/.exec(raw.slice(i + 1));
+      if (eol) {
+        i += eol[0].length;
+        continue;
+      }
+    }
     if (/\s/.test(ch)) {
       pendingSpace = started;
       continue;
@@ -57,8 +73,11 @@ function compile(spans: string[]): CompiledSpans {
       pendingSpace = false;
     }
     started = true;
-    text.push(ch.toLowerCase());
-    map.push(i);
+    const normalized = ch.normalize("NFKC").toLowerCase();
+    for (const nch of normalized) {
+      text.push(nch);
+      map.push(i);
+    }
   }
   return { haystack: text.join(""), map, spanStarts, spanLengths };
 }
@@ -93,7 +112,7 @@ function findRawAt(compiled: CompiledSpans, haystackIndex: number): number {
  *  occur (e.g. a scanned page, or a mobile-written annotation quote whose
  *  text the page no longer contains). */
 export function matchQuote(spans: string[], quote: string, from = 0): QuoteMatch | null {
-  const needle = quote.replace(/\s+/g, " ").trim().toLowerCase();
+  const needle = normalizeNeedle(quote);
   if (!needle) return null;
   const compiled = compile(spans);
   const at = compiled.haystack.indexOf(needle, from);
@@ -113,7 +132,11 @@ export function matchQuote(spans: string[], quote: string, from = 0): QuoteMatch
 }
 
 /** All occurrences (up to `cap`), left to right. */
-export function quoteOccurrences(spans: string[], quote: string, cap = 20): QuoteMatch[] {
+export function quoteOccurrences(
+  spans: string[],
+  quote: string,
+  cap = Number.MAX_SAFE_INTEGER,
+): QuoteMatch[] {
   const out: QuoteMatch[] = [];
   let from = 0;
   while (out.length < cap) {
@@ -153,7 +176,7 @@ function matchWindow(spans: string[], match: QuoteMatch, width = 32): QuoteConte
 }
 
 function norm(value: string | null | undefined): string {
-  return (value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  return normalizeNeedle(value ?? "");
 }
 
 /** How well one occurrence's surrounding text agrees with the stored anchor. */
@@ -186,14 +209,14 @@ export function bestQuoteOccurrence(
   spans: string[],
   quote: string,
   context: QuoteContext,
-  cap = 20,
+  cap = Number.MAX_SAFE_INTEGER,
 ): QuoteMatch[] {
   const all = quoteOccurrences(spans, quote, cap);
   if (all.length < 2 || (!norm(context.prefix) && !norm(context.suffix))) return all;
   const ranked = all
     .map((match) => ({ match, score: matchContextScore(spans, match, context) }))
     .sort((a, b) => b.score - a.score);
-  return ranked[0].score > 0 ? [ranked[0].match] : all;
+  return [ranked[0].match];
 }
 
 /**

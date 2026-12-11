@@ -49,6 +49,9 @@ export function useAnnotations({
 }: UseAnnotationsOptions) {
   /** This book's annotations — the source for bookmark state and the workspace panel. */
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  const [unlocatedAnnotationIds, setUnlocatedAnnotationIds] = useState<Set<string>>(() => new Set());
+  const unlocatedUnsubRef = useRef<(() => void) | null>(null);
+  const unlocatedEngineRef = useRef<ReaderEngine | null>(null);
   // Read through a ref so paint callbacks stay referentially stable: a theme
   // flip must not re-create them (and with them every dependent callback).
   const themeRef = useRef(theme);
@@ -60,26 +63,52 @@ export function useAnnotations({
   const bookmarkToggleRef = useRef<() => Promise<BookmarkResult>>(async () => "failed");
 
   const decorOptions = useCallback(
-    () =>
-      isPdfRef.current
-        ? { includeNotes: true, pdfPresentation: pdfPresentationRef.current ?? "original" }
-        : undefined,
+    async () => {
+      if (!isPdfRef.current) return undefined;
+      const anchors = await getLibraryManager()
+        .pdfAnchors?.all?.()
+        .catch(() => undefined);
+      return {
+        includeNotes: true,
+        pdfPresentation: pdfPresentationRef.current ?? "original",
+        anchors,
+      };
+    },
     [],
   );
+
+  const ensureUnlocatedSub = useCallback((engine: ReaderEngine | null | undefined) => {
+    if (!engine || !engine.onUnlocatedAnnotations) return;
+    if (unlocatedEngineRef.current === engine && unlocatedUnsubRef.current) return;
+    unlocatedUnsubRef.current?.();
+    unlocatedEngineRef.current = engine;
+    unlocatedUnsubRef.current = engine.onUnlocatedAnnotations((ids) => {
+      setUnlocatedAnnotationIds(new Set(ids));
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      unlocatedUnsubRef.current?.();
+      unlocatedUnsubRef.current = null;
+      unlocatedEngineRef.current = null;
+    };
+  }, []);
 
   const paintAnnotations = useCallback(
     async (list: Annotation[]) => {
       setAnnotations(list);
       try {
-        await engineRef.current?.applyDecorations(
-          decorationsFor(list, themeRef.current, decorOptions()),
-        );
+        const engine = engineRef.current;
+        ensureUnlocatedSub(engine);
+        const options = await decorOptions();
+        await engine?.applyDecorations(decorationsFor(list, themeRef.current, options));
       } catch (error) {
         // A paint failure must not break reading, but it must be diagnosable.
         handleError(error, { context: "reader.annotations.paint" });
       }
     },
-    [engineRef, decorOptions],
+    [engineRef, decorOptions, ensureUnlocatedSub],
   );
 
   // R16: an OS flip *or a manual theme change* repaints placed highlights in
@@ -95,12 +124,16 @@ export function useAnnotations({
     lastPresentationRef.current = pdfPresentation;
     const engine = engineRef.current;
     if (!engine || annotations.length === 0) return;
-    void engine
-      .applyDecorations(decorationsFor(annotations, theme, decorOptions()))
-      .catch((error) => {
+    ensureUnlocatedSub(engine);
+    void (async () => {
+      try {
+        const options = await decorOptions();
+        await engine.applyDecorations(decorationsFor(annotations, theme, options));
+      } catch (error) {
         handleError(error, { context: "reader.annotations.repaint" });
-      });
-  }, [theme, isPdf, pdfPresentation, annotations, engineRef, decorOptions]);
+      }
+    })();
+  }, [theme, isPdf, pdfPresentation, annotations, engineRef, decorOptions, ensureUnlocatedSub]);
 
   const refreshAnnotations = useCallback(
     async (id?: string): Promise<Annotation[]> => {
@@ -147,7 +180,7 @@ export function useAnnotations({
       try {
         await lm.annotations.add(annotation);
         if (sel.anchor) {
-          await lm.pdfAnchors.set(annotation.id, sel.anchor);
+          await lm.pdfAnchors?.set?.(annotation.id, sel.anchor);
         }
       } catch (e) {
         handleError(e, {
@@ -258,9 +291,9 @@ export function useAnnotations({
       const lm = getLibraryManager();
       let savedAnchor: Awaited<ReturnType<typeof lm.pdfAnchors.get>> = null;
       try {
-        savedAnchor = await lm.pdfAnchors.get(annotation.id);
+        savedAnchor = (await lm.pdfAnchors?.get?.(annotation.id)) ?? null;
         await lm.annotations.remove(annotation.id);
-        await lm.pdfAnchors.remove(annotation.id);
+        await lm.pdfAnchors?.remove?.(annotation.id);
       } catch (e) {
         handleError(e, {
           context: "reader.annotations.remove",
@@ -286,7 +319,7 @@ export function useAnnotations({
               try {
                 await lm.annotations.add(annotation);
                 if (savedAnchor) {
-                  await lm.pdfAnchors.set(annotation.id, savedAnchor);
+                  await lm.pdfAnchors?.set?.(annotation.id, savedAnchor);
                 }
               } catch (e) {
                 handleError(e, {
@@ -364,10 +397,14 @@ export function useAnnotations({
   }, [handleBookmarkToggle]);
 
   /** Reset on doc (re)load; decorations are re-painted by the engine effect. */
-  const clearAnnotations = useCallback(() => setAnnotations([]), []);
+  const clearAnnotations = useCallback(() => {
+    setAnnotations([]);
+    setUnlocatedAnnotationIds(new Set());
+  }, []);
 
   return {
     annotations,
+    unlocatedAnnotationIds,
     setAnnotations,
     clearAnnotations,
     refreshAnnotations,

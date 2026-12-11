@@ -5,6 +5,7 @@
 import type { Annotation } from "../../model/types";
 import type { PdfPresentation } from "../../model/formatPrefs";
 import type { DecorationSpec } from "../../reader/ReaderEngine";
+import type { PdfHighlightAnchor } from "../../pdf/highlight/anchor";
 import { MAX_DECORATION_ANCHOR_CHARS, withAnchor } from "../../reader/locatorCodec";
 import { highlightCss, pdfHighlightCss } from "../../reader/highlightPalette";
 import type { ResolvedTheme } from "../../reader/readerThemes";
@@ -14,6 +15,8 @@ export interface DecorationsOptions {
   includeNotes?: boolean;
   /** PDF chooses highlight colours from page presentation rather than reader theme. */
   pdfPresentation?: PdfPresentation;
+  /** Desktop-only PDF highlight anchors keyed by annotation ID. */
+  anchors?: Record<string, PdfHighlightAnchor>;
 }
 
 export function decorationsFor(
@@ -23,6 +26,7 @@ export function decorationsFor(
 ): DecorationSpec[] {
   const includeNotes = options?.includeNotes ?? false;
   const pdfPresentation = options?.pdfPresentation;
+  const anchors = options?.anchors;
   return annotations
     .filter((a) => a.location && (a.kind === "highlight" || (includeNotes && a.kind === "note")))
     .map((a) => ({
@@ -36,5 +40,6 @@ export function decorationsFor(
       color: pdfPresentation
         ? pdfHighlightCss(a.color, pdfPresentation)
         : highlightCss(a.color, theme),
+      ...(anchors?.[a.id] ? { anchor: anchors[a.id] } : {}),
     }));
 }

@@ -25,7 +25,9 @@ import { bestQuoteOccurrence } from "../pdf/quoteMatch";
 import {
   capturePageAnchorPart,
   quoteHash,
+  rotateQuad,
   type PdfAnchorPart,
+  type PdfHighlightAnchor,
 } from "../pdf/highlight/anchor";
 import { findPdfSearchHits, type PdfSearchPage } from "../pdf/pdfSearch";
 import { noCopyFromPermissions } from "../pdf/permissions";
@@ -35,18 +37,20 @@ const POINTER_EMIT_INTERVAL_MS = 200;
 const SELECTION_EMIT_DEBOUNCE_MS = 120;
 /** One arrow-key line step in continuous mode (plan §7.3). */
 const SCROLL_STEP_PX = 48;
-const MAX_HITS_PER_PAGE = 20;
 const MAX_SEARCH_HITS = 200;
 /** One wheel/trackpad gesture advances at most one spread row in paginated mode. */
 const WHEEL_TURN_COOLDOWN_MS = 260;
 
 interface PageDecoration {
   id: string;
+  group: string;
   color: string;
   quote: string;
   /** context anchor, used to disambiguate repeated quotes on one page */
   context: { prefix: string; suffix: string };
-  /** page-relative rects (CSS px) of the painted highlight, for hit-testing */
+  /** optional desktop-only sidecar anchor */
+  anchor?: PdfHighlightAnchor;
+  /** page-relative rects (0..1) of the painted highlight, for hit-testing */
   rects: { left: number; top: number; right: number; bottom: number }[];
 }
 
@@ -80,6 +84,8 @@ export class PdfEngine implements ReaderEngine {
   private internalLinkCbs = new Set<(locator: string) => boolean>();
   private noterefCbs = new Set<(activation: NoterefActivation | null) => void>();
   private highlightCbs = new Set<(activation: HighlightActivation) => boolean>();
+  private unlocatedCbs = new Set<(ids: Set<string>) => void>();
+  private unlocatedIds = new Set<string>();
   private lastPointerEmit = 0;
   private lastWheelTurn = 0;
   private panMode = false;
@@ -621,26 +627,46 @@ export class PdfEngine implements ReaderEngine {
 
   async applyDecorations(specs: DecorationSpec[], group = "highlights"): Promise<void> {
     const byPage = new Map<number, PageDecoration[]>();
+    const activeHighlightIds = new Set<string>();
     for (const spec of specs) {
       if (spec.style !== "highlight") continue;
       // Locators arrive as "page-N" possibly with the EPUB-style anchor
       // query (decorationsFor() merges quote/prefix/suffix into it).
       const loc = decodeLocation(spec.locator, MAX_DECORATION_ANCHOR_CHARS);
-      const page = loc ? pageFromHref(loc.href) : null;
+      const fallbackPage = loc ? pageFromHref(loc.href) : null;
       const quote = loc?.anchor?.quote?.trim();
-      if (page === null || !quote) continue;
-      const list = byPage.get(page) ?? [];
-      list.push({
-        id: spec.id,
-        color: spec.color,
-        quote,
-        context: {
-          prefix: loc?.anchor?.prefix ?? "",
-          suffix: loc?.anchor?.suffix ?? "",
-        },
-        rects: [],
-      });
-      byPage.set(page, list);
+      if (fallbackPage === null || !quote) continue;
+      if (group === "highlights") activeHighlightIds.add(spec.id);
+      const anchorPages =
+        spec.anchor && spec.anchor.parts.length > 0
+          ? Array.from(new Set(spec.anchor.parts.map((part) => part.page)))
+          : [fallbackPage];
+      for (const page of anchorPages) {
+        const list = byPage.get(page) ?? [];
+        list.push({
+          id: spec.id,
+          group,
+          color: spec.color,
+          quote,
+          context: {
+            prefix: loc?.anchor?.prefix ?? "",
+            suffix: loc?.anchor?.suffix ?? "",
+          },
+          ...(spec.anchor ? { anchor: spec.anchor } : {}),
+          rects: [],
+        });
+        byPage.set(page, list);
+      }
+    }
+    if (group === "highlights") {
+      let pruned = false;
+      for (const id of Array.from(this.unlocatedIds)) {
+        if (!activeHighlightIds.has(id)) {
+          this.unlocatedIds.delete(id);
+          pruned = true;
+        }
+      }
+      if (pruned) this.emitUnlocated();
     }
     // Replace only this group's decorations (annotations vs search-active).
     this.decorationsByGroup.set(group, byPage);
@@ -651,6 +677,17 @@ export class PdfEngine implements ReaderEngine {
       for (const page of map.keys()) pages.add(page);
     }
     for (const page of pages) this.repaintPageDecorations(page);
+  }
+
+  onUnlocatedAnnotations(cb: (ids: Set<string>) => void): () => void {
+    this.unlocatedCbs.add(cb);
+    cb(new Set(this.unlocatedIds));
+    return () => this.unlocatedCbs.delete(cb);
+  }
+
+  private emitUnlocated(): void {
+    const snapshot = new Set(this.unlocatedIds);
+    this.unlocatedCbs.forEach((cb) => cb(snapshot));
   }
 
   private allDecorationsFor(page: number): PageDecoration[] {
@@ -698,8 +735,8 @@ export class PdfEngine implements ReaderEngine {
     return false;
   }
 
-  /** Paint one page's highlights by matching each quote against the page's
-   *  text-layer spans and turning the DOM ranges into translucent rects. */
+  /** Paint one page's highlights from sidecar quads when valid, or by matching
+   *  each quote against the page's text-layer spans. */
   private repaintPageDecorations(page: number): void {
     const pageEl = this.viewerHandle?.getPageElement(page);
     const entries = this.allDecorationsFor(page);
@@ -719,51 +756,93 @@ export class PdfEngine implements ReaderEngine {
     decorEl.replaceChildren();
     for (const entry of entries) entry.rects = [];
     this.paintedPages.add(page);
-    if (!textLayer || entries.length === 0) return;
+    if (entries.length === 0) return;
 
-    const nodes = Array.from(textLayer.querySelectorAll("span, br")) as HTMLElement[];
-    if (nodes.length === 0) return;
+    const nodes = textLayer
+      ? (Array.from(textLayer.querySelectorAll("span, br")) as HTMLElement[])
+      : [];
     const spanTexts = nodes.map((el) => (el.tagName === "BR" ? "\n" : (el.textContent ?? "")));
-    const decorRect = decorEl.getBoundingClientRect();
-    if (decorRect.width <= 0 || decorRect.height <= 0) return;
+    const decorRect = textLayer && nodes.length > 0 ? decorEl.getBoundingClientRect() : null;
+    let unlocatedChanged = false;
+
+    const appendBox = (
+      entry: PageDecoration,
+      leftPct: number,
+      topPct: number,
+      widthPct: number,
+      heightPct: number,
+    ) => {
+      const div = doc.createElement("div");
+      div.className = "folio-pdf-highlight";
+      div.style.left = `${Number((leftPct * 100).toFixed(4))}%`;
+      div.style.top = `${Number((topPct * 100).toFixed(4))}%`;
+      div.style.width = `${Number((widthPct * 100).toFixed(4))}%`;
+      div.style.height = `${Number((heightPct * 100).toFixed(4))}%`;
+      div.style.backgroundColor = entry.color;
+      decorEl.appendChild(div);
+      entry.rects.push({
+        left: leftPct,
+        top: topPct,
+        right: leftPct + widthPct,
+        bottom: topPct + heightPct,
+      });
+    };
 
     for (const entry of entries) {
-      const matches = bestQuoteOccurrence(spanTexts, entry.quote, entry.context, MAX_HITS_PER_PAGE);
-      for (const match of matches) {
-        const startNode = textNodeFor(nodes[match.startSpan]);
-        const endNode = textNodeFor(nodes[match.endSpan]);
-        if (!startNode || !endNode) continue;
-        const range = doc.createRange();
-        try {
-          range.setStart(startNode, match.startOffset);
-          range.setEnd(endNode, match.endOffset + 1);
-        } catch {
-          continue; // offsets drifted (text re-attached mid-paint)
+      let painted = false;
+
+      // 1. Prefer sidecar quads when quoteHash matches (no textLayer required).
+      if (entry.anchor && entry.anchor.quoteHash === quoteHash(entry.quote)) {
+        const part = entry.anchor.parts.find((p) => p.page === page);
+        if (part && part.quads.length > 0) {
+          for (const q of part.quads) {
+            const rq = rotateQuad(q, this.rotation);
+            appendBox(entry, rq[0], rq[1], rq[2], rq[3]);
+          }
+          painted = true;
         }
-        const merged = mergeLineRects(Array.from(range.getClientRects()));
-        for (const r of merged) {
-          const leftPct = (r.left - decorRect.left) / decorRect.width;
-          const topPct = (r.top - decorRect.top) / decorRect.height;
-          const widthPct = r.width / decorRect.width;
-          const heightPct = r.height / decorRect.height;
-          const div = doc.createElement("div");
-          div.className = "folio-pdf-highlight";
-          div.style.left = `${Number((leftPct * 100).toFixed(4))}%`;
-          div.style.top = `${Number((topPct * 100).toFixed(4))}%`;
-          div.style.width = `${Number((widthPct * 100).toFixed(4))}%`;
-          div.style.height = `${Number((heightPct * 100).toFixed(4))}%`;
-          div.style.backgroundColor = entry.color;
-          decorEl.appendChild(div);
-          entry.rects.push({
-            left: leftPct,
-            top: topPct,
-            right: leftPct + widthPct,
-            bottom: topPct + heightPct,
-          });
+      }
+
+      // 2. Fallback: quote search in rendered text layer (without the 20-match cap).
+      if (!painted && nodes.length > 0 && decorRect && decorRect.width > 0 && decorRect.height > 0) {
+        const matches = bestQuoteOccurrence(spanTexts, entry.quote, entry.context);
+        for (const match of matches) {
+          const startNode = textNodeFor(nodes[match.startSpan]);
+          const endNode = textNodeFor(nodes[match.endSpan]);
+          if (!startNode || !endNode) continue;
+          const range = doc.createRange();
+          try {
+            range.setStart(startNode, match.startOffset);
+            range.setEnd(endNode, match.endOffset + 1);
+          } catch {
+            continue; // offsets drifted (text re-attached mid-paint)
+          }
+          const merged = mergeLineRects(Array.from(range.getClientRects()));
+          for (const r of merged) {
+            const leftPct = (r.left - decorRect.left) / decorRect.width;
+            const topPct = (r.top - decorRect.top) / decorRect.height;
+            const widthPct = r.width / decorRect.width;
+            const heightPct = r.height / decorRect.height;
+            appendBox(entry, leftPct, topPct, widthPct, heightPct);
+          }
+          range.detach?.();
+          if (merged.length > 0) painted = true;
         }
-        range.detach?.();
+      }
+
+      if (entry.group === "highlights") {
+        if (painted) {
+          if (this.unlocatedIds.delete(entry.id)) unlocatedChanged = true;
+        } else if (nodes.length > 0) {
+          if (!this.unlocatedIds.has(entry.id)) {
+            this.unlocatedIds.add(entry.id);
+            unlocatedChanged = true;
+          }
+        }
       }
     }
+
+    if (unlocatedChanged) this.emitUnlocated();
   }
 
   // ---- in-book search (§7.6) ---------------------------------------------------
@@ -818,7 +897,7 @@ export class PdfEngine implements ReaderEngine {
     const nodes = Array.from(textLayer.querySelectorAll("span, br")) as HTMLElement[];
     if (nodes.length === 0) return false;
     const spanTexts = nodes.map((el) => (el.tagName === "BR" ? "\n" : (el.textContent ?? "")));
-    const matches = bestQuoteOccurrence(spanTexts, quote, { prefix, suffix }, MAX_HITS_PER_PAGE);
+    const matches = bestQuoteOccurrence(spanTexts, quote, { prefix, suffix });
     if (matches.length === 0) return false;
     const match = matches[0];
     const startNode = textNodeFor(nodes[match.startSpan]);

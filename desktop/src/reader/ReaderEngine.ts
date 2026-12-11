@@ -70,6 +70,8 @@ export interface DecorationSpec {
   color: string;
   /** decoration group; annotations use "highlights", search uses "search" */
   group?: string;
+  /** Desktop-only PDF anchor payload from user/pdf-anchors.json (optional). */
+  anchor?: PdfHighlightAnchor;
 }
 
 /** Text-quote anchor for landing exactly on a search match (04 §8). */
@@ -168,6 +170,8 @@ export interface ReaderEngine {
   /** Paint highlights/underlines; group per mobile. Passing a group replaces
    *  only that group's decorations (annotations: "highlights", search: "search"). */
   applyDecorations(decorations: DecorationSpec[], group?: string): Promise<void>;
+  /** Subscribe to annotation IDs that could not be located on their rendered PDF page. */
+  onUnlocatedAnnotations?(cb: (ids: Set<string>) => void): () => void;
   /** Search the whole book (streaming not modeled here; batch is fine for v1). */
   search(query: string): Promise<SearchHit[]>;
   /** Parsed table of contents, flattened with depth. */

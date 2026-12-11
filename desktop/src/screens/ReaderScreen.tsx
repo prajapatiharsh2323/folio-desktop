@@ -313,6 +313,7 @@ export function ReaderScreen() {
   // ---- annotation data layer, then the engine lifecycle (extracted hooks) --
   const {
     annotations,
+    unlocatedAnnotationIds,
     clearAnnotations,
     refreshAnnotations,
     createAnnotation,
@@ -1335,6 +1336,7 @@ export function ReaderScreen() {
             entries={toc}
             currentHref={locator?.chapterHref}
             annotations={annotations}
+            unlocatedAnnotationIds={unlocatedAnnotationIds}
             chapters={doc?.meta.chapters}
             onClose={chrome.closePanel}
             onSelect={(href) => goToHref(href, "contents")}

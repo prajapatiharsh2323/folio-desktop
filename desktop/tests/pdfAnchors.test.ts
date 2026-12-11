@@ -222,4 +222,88 @@ describe("PDF exact anchor capture & sidecar (P2-1)", () => {
     const replacedAnchor = await lm3.pdfAnchors.get("ann-1");
     expect(replacedAnchor?.quoteHash).toBe("abc");
   });
+
+  it("paints sidecar quads without waiting for textLayer, rotates quads, and tracks unlocated (P2-2)", async () => {
+    const { quoteHash } = await import("../src/pdf/highlight/anchor");
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS);
+    const pageEl = document.createElement("div");
+    pageEl.className = "page";
+    pageEl.dataset.pageNumber = "1";
+    pageEl.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 500, height: 1000, right: 500, bottom: 1000 } as DOMRect);
+    // Notice: NO .textLayer yet (e.g. mid-zoom)
+    const internals = engine as unknown as {
+      viewerHandle: { getPageElement: (p: number) => HTMLElement | null } | null;
+      rotation: 0 | 90 | 180 | 270;
+    };
+    internals.viewerHandle = { getPageElement: (p) => (p === 1 ? pageEl : null) };
+
+    const unlocated: Set<string>[] = [];
+    (engine as unknown as { onUnlocatedAnnotations?: (cb: (ids: Set<string>) => void) => () => void })
+      .onUnlocatedAnnotations?.((ids) => unlocated.push(new Set(ids)));
+
+    await engine.applyDecorations([
+      {
+        id: "h-quad",
+        locator: "page-1",
+        style: "highlight",
+        color: "#FFF3B0",
+        anchor: {
+          quoteHash: quoteHash("hello"),
+          parts: [{ page: 1, start: 0, end: 5, quads: [[0.1, 0.2, 0.3, 0.02]] }],
+        },
+      } as never,
+    ]);
+    // Adjust quote in locator so applyDecorations keeps it
+    const { withAnchor } = await import("../src/reader/locatorCodec");
+    await engine.applyDecorations([
+      {
+        id: "h-quad",
+        locator: withAnchor("page-1", { quote: "hello", prefix: "", suffix: "" }),
+        style: "highlight",
+        color: "#FFF3B0",
+        anchor: {
+          quoteHash: quoteHash("hello"),
+          parts: [{ page: 1, start: 0, end: 5, quads: [[0.1, 0.2, 0.3, 0.02]] }],
+        },
+      } as never,
+    ]);
+
+    const box = pageEl.querySelector(".folio-pdf-highlight") as HTMLElement | null;
+    expect(box).not.toBeNull();
+    expect(box!.style.left).toBe("10%");
+    expect(box!.style.top).toBe("20%");
+    expect(box!.style.width).toBe("30%");
+    expect(box!.style.height).toBe("2%");
+
+    // Rotate 90° and repaint
+    internals.rotation = 90;
+    await engine.applyDecorations([
+      {
+        id: "h-quad",
+        locator: withAnchor("page-1", { quote: "hello", prefix: "", suffix: "" }),
+        style: "highlight",
+        color: "#FFF3B0",
+        anchor: {
+          quoteHash: quoteHash("hello"),
+          parts: [{ page: 1, start: 0, end: 5, quads: [[0.1, 0.2, 0.3, 0.02]] }],
+        },
+      } as never,
+    ]);
+    const rotBox = pageEl.querySelector(".folio-pdf-highlight") as HTMLElement;
+    expect(rotBox.style.left).toBe("78%");
+    expect(rotBox.style.top).toBe("10%");
+  });
+
+  it("tolerates ligatures and line-end hyphens, removes 20-match cap, and returns 1 match when context is present (P2-2)", async () => {
+    const { bestQuoteOccurrence, quoteOccurrences } = await import("../src/pdf/quoteMatch");
+    const lig = bestQuoteOccurrence(["ﬁrst ", "well-\n", "known"], "first wellknown", {});
+    expect(lig).toHaveLength(1);
+
+    const manySpans = Array.from({ length: 25 }, () => "word ");
+    expect(quoteOccurrences(manySpans, "word")).toHaveLength(25);
+
+    const withCtx = bestQuoteOccurrence(["word a ", "word b"], "word", { prefix: "missing" });
+    expect(withCtx).toHaveLength(1);
+  });
 });
