@@ -172,7 +172,6 @@ export function ReaderScreen() {
       : false,
   );
 
-  const theme = resolveReaderTheme(prefs.theme, systemDark);
   const isPdf = doc?.format === "pdf";
   const docIdRef = useRef<string | undefined>(doc?.docId);
   docIdRef.current = doc?.docId;
@@ -182,6 +181,7 @@ export function ReaderScreen() {
   const [pdfPrefs, setPdfPrefs] = useState<PdfReaderPrefs | null>(null);
   const pdfPrefsRef = useRef<PdfReaderPrefs | null>(null);
   pdfPrefsRef.current = pdfPrefs;
+  const theme = resolveReaderTheme(isPdf && pdfPrefs ? pdfPrefs.theme : prefs.theme, systemDark);
   const epubPrefsRef = useRef<EpubPrefs | null>(null);
   const activePrefs = doc ? prefs : DEFAULT_READING_PREFS;
   // Reading-width cap (04 §3): `maxWidth` constrains the reading column only —
@@ -364,6 +364,25 @@ export function ReaderScreen() {
     onNoterefActivation,
     onHighlightActivation,
     onNotice: showNavNotice,
+    pdfPrefsReady: !isPdf || pdfPrefs !== null,
+    onZoomChange: (nextZoom) => {
+      setPdfZoom(nextZoom === "actual" ? 1 : nextZoom);
+      setPdfPrefs((curr) => {
+        if (!curr || curr.zoom === nextZoom) return curr;
+        const updated = { ...curr, zoom: nextZoom };
+        if (docIdRef.current) {
+          const repo = getLibraryManager().pdfPrefs;
+          if (repo.scheduleWriteDocOverride) {
+            repo.scheduleWriteDocOverride(docIdRef.current, updated);
+          } else {
+            void repo
+              .writeDocOverride(docIdRef.current, updated)
+              .catch((error) => handleError(error, { context: "reader.pdfPrefs.save" }));
+          }
+        }
+        return updated;
+      });
+    },
     refreshAnnotations,
     persistProgress,
   });
@@ -398,7 +417,9 @@ export function ReaderScreen() {
     if (!engineInstance?.zoomBy) return;
     await engineInstance.zoomBy(direction);
     const next = engineInstance.getZoom?.();
-    if (typeof next === "number" || next === "fit-width" || next === "fit-page") {
+    if (next === "actual") {
+      setPdfZoom(1);
+    } else if (typeof next === "number" || next === "fit-width" || next === "fit-page") {
       setPdfZoom(next);
     }
   }, []);
@@ -427,10 +448,12 @@ export function ReaderScreen() {
         if (cancelled) return;
         savedPdfPrefsRef.current = JSON.stringify(next);
         setPdfPrefs(next);
+        setPdfZoom(next.zoom === "actual" ? 1 : next.zoom);
       })
       .catch((error) => handleError(error, { context: "reader.pdfPrefs.load" }));
     return () => {
       cancelled = true;
+      void getLibraryManager().pdfPrefs.flush?.();
     };
   }, [docIdForPrefs, docFormatForPrefs]);
 
@@ -485,9 +508,16 @@ export function ReaderScreen() {
     void engineRef.current?.applyPdfPrefs?.(next);
     // Also send the shared fields through the engine-facing ReadingPrefs seam.
     void engineRef.current?.applyPrefs(pdfToReadingPrefs(next));
-    void getLibraryManager()
-      .pdfPrefs.writeDocOverride(docIdRef.current ?? "", next)
-      .catch((error) => handleError(error, { context: "reader.pdfPrefs.save" }));
+    if (docIdRef.current) {
+      const repo = getLibraryManager().pdfPrefs;
+      if (repo.scheduleWriteDocOverride) {
+        repo.scheduleWriteDocOverride(docIdRef.current, next);
+      } else {
+        void repo
+          .writeDocOverride(docIdRef.current, next)
+          .catch((error) => handleError(error, { context: "reader.pdfPrefs.save" }));
+      }
+    }
   }, []);
 
   const handlePdfReset = useCallback(async () => {
@@ -496,6 +526,7 @@ export function ReaderScreen() {
     const next = await manager.pdfPrefs.global();
     savedPdfPrefsRef.current = JSON.stringify(next);
     setPdfPrefs(next);
+    setPdfZoom(next.zoom === "actual" ? 1 : next.zoom);
     void engineRef.current?.applyPdfPrefs?.(next);
     void engineRef.current?.applyPrefs(pdfToReadingPrefs(next));
   }, []);
@@ -503,7 +534,7 @@ export function ReaderScreen() {
   const handleZoomActual = useCallback(async () => {
     const engineInstance = engineRef.current;
     if (!engineInstance?.setZoom) return;
-    await engineInstance.setZoom(1);
+    await engineInstance.setZoom("actual");
     setPdfZoom(1);
   }, []);
 

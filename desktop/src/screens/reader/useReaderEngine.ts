@@ -8,7 +8,7 @@ import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "reac
 import type { ReaderDoc } from "../../store/readerStore";
 import type { ReaderOpenRequest } from "../../store/routeStore";
 import type { ReadingPrefs, Annotation } from "../../model/types";
-import { pdfToReadingPrefs, type PdfReaderPrefs } from "../../model/formatPrefs";
+import { pdfToReadingPrefs, type PdfReaderPrefs, type PdfZoomPref } from "../../model/formatPrefs";
 import type { EpubPrefs } from "../../store/epubPrefs";
 import type {
   HighlightActivation,
@@ -85,6 +85,9 @@ interface UseReaderEngineOptions {
    */
   onHighlightActivation: (activation: HighlightActivation) => boolean;
   onNotice?: (message: string) => void;
+  onZoomChange?: (zoom: PdfZoomPref) => void;
+  /** False while a PDF is still loading its saved pdfPrefs; delays engine creation. */
+  pdfPrefsReady?: boolean;
   refreshAnnotations: (docId: string) => Promise<Annotation[]>;
   persistProgress: (snapshot: {
     location: string;
@@ -117,6 +120,8 @@ export function useReaderEngine({
   onNoterefActivation,
   onHighlightActivation,
   onNotice,
+  onZoomChange,
+  pdfPrefsReady = true,
   refreshAnnotations,
   persistProgress,
 }: UseReaderEngineOptions) {
@@ -127,6 +132,8 @@ export function useReaderEngine({
   const lastPacePublishRef = useRef(0);
   const onNoticeRef = useRef(onNotice);
   onNoticeRef.current = onNotice;
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
 
   // The doc object is replaced on every progress write; the engine must not
   // rebuild then. The effect reads the freshest doc through this ref while its
@@ -158,7 +165,7 @@ export function useReaderEngine({
   // ---- engine lifecycle ----------------------------------------------------
   useEffect(() => {
     const doc = docRef.current;
-    if (!doc) return;
+    if (!doc || !pdfPrefsReady) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -176,6 +183,7 @@ export function useReaderEngine({
       format: doc.format,
       readingBytes: doc.readingBytes,
       prefs: prefsRef.current,
+      pdfPrefs: doc.format === "pdf" ? pdfPrefsRef.current : undefined,
       initial: target,
       positionsCache: positionsCacheFor({
         slug: doc.slug,
@@ -331,6 +339,7 @@ export function useReaderEngine({
       decorationClickRef?.current(id, at);
     });
     const offNotice = engine.onNotice?.((msg) => onNoticeRef.current?.(msg));
+    const offZoom = engine.onZoomChange?.((z) => onZoomChangeRef.current?.(z));
 
     void (async () => {
       try {
@@ -384,6 +393,7 @@ export function useReaderEngine({
       offCtxMenu();
       offDecorClick?.();
       offNotice?.();
+      offZoom?.();
       setCapabilities(null);
       void writer.flush();
       void engine.destroy();
@@ -398,6 +408,7 @@ export function useReaderEngine({
   }, [
     docId,
     docRef,
+    pdfPrefsReady,
     retryNonce,
     request,
     canvasRef,

@@ -17,7 +17,11 @@ import type {
   TocEntry,
 } from "./ReaderEngine";
 import type { ReadingPrefs } from "../model/types";
-import type { PdfReaderPrefs } from "../model/formatPrefs";
+import {
+  pdfToReadingPrefs,
+  type PdfReaderPrefs,
+  type PdfZoomPref,
+} from "../model/formatPrefs";
 import { resolveReaderTheme } from "./readerThemes";
 import { hrefForPage, pageFromHref } from "../pdf/pdfLayout";
 import { decodeLocation, MAX_DECORATION_ANCHOR_CHARS } from "./locatorCodec";
@@ -89,6 +93,7 @@ export class PdfEngine implements ReaderEngine {
   private unlocatedCbs = new Set<(ids: Set<string>) => void>();
   private unlocatedIds = new Set<string>();
   private noticeCbs = new Set<(message: string) => void>();
+  private zoomCbs = new Set<(zoom: PdfZoomPref) => void>();
   private emptyTextPages = new Set<number>();
   private spacePanHeld = false;
   private lastPointerEmit = 0;
@@ -97,9 +102,11 @@ export class PdfEngine implements ReaderEngine {
   private panStart: { x: number; y: number; left: number; top: number } | null = null;
   private pointerDownPos: { x: number; y: number } | null = null;
   private pointerSelecting = false;
-  private zoomMode: "fit-width" | "fit-page" | number = "fit-width";
+  private zoomMode: PdfZoomPref = "fit-width";
   private coverFirst = false;
   private rotation: 0 | 90 | 180 | 270 = 0;
+  private pageSpacing = 16;
+  private initialPdfPrefs: PdfReaderPrefs | null = null;
   private pendingAnchorScroll: {
     page: number;
     quote: string;
@@ -124,11 +131,19 @@ export class PdfEngine implements ReaderEngine {
     readingBytes: Uint8Array,
     prefs: ReadingPrefs,
     initial: ReaderOpenTarget | null = null,
+    initialPdfPrefs: PdfReaderPrefs | null = null,
   ) {
     // pdf.js transfers and detaches the buffer it is handed; the store may
     // still own these bytes for a retry, so always open on a copy.
     this.readingBytes = new Uint8Array(readingBytes);
-    this.prefs = prefs;
+    this.initialPdfPrefs = initialPdfPrefs;
+    this.prefs = initialPdfPrefs ? pdfToReadingPrefs(initialPdfPrefs) : prefs;
+    if (initialPdfPrefs) {
+      this.zoomMode = initialPdfPrefs.zoom;
+      this.rotation = initialPdfPrefs.rotation;
+      this.coverFirst = initialPdfPrefs.coverFirst;
+      this.pageSpacing = initialPdfPrefs.pageSpacing;
+    }
     this.initial = initial;
     if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
       this.systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -276,7 +291,13 @@ export class PdfEngine implements ReaderEngine {
     await pagesInitPromise;
     if (this.destroyed) return;
 
-    await this.applyPrefs(this.prefs);
+    if (this.initialPdfPrefs) {
+      await this.applyPdfPrefs(this.initialPdfPrefs);
+      await this.applyPrefs(pdfToReadingPrefs(this.initialPdfPrefs));
+      this.applyScaleValue(this.initialPdfPrefs.zoom);
+    } else {
+      await this.applyPrefs(this.prefs);
+    }
     if (targetPage > 1) {
       viewerHandle.currentPageNumber = targetPage;
     }
@@ -1203,22 +1224,35 @@ export class PdfEngine implements ReaderEngine {
     return () => this.progressCbs.delete(cb);
   }
 
+  onZoomChange(cb: (zoom: PdfZoomPref) => void): () => void {
+    this.zoomCbs.add(cb);
+    return () => this.zoomCbs.delete(cb);
+  }
+
   // ---- zoom ------------------------------------------------------------------
 
-  async setZoom(zoom: "fit-width" | "fit-page" | number): Promise<void> {
-    this.zoomMode = zoom;
-    if (!this.viewerHandle) return;
+  private applyScaleValue(zoom: PdfZoomPref): PdfZoomPref {
+    if (!this.viewerHandle) return zoom;
     if (zoom === "fit-width") {
       this.viewerHandle.currentScaleValue = "page-width";
-    } else if (zoom === "fit-page") {
-      this.viewerHandle.currentScaleValue = "page-fit";
-    } else if (zoom === 1) {
-      this.viewerHandle.currentScaleValue = "page-actual";
-    } else {
-      const clamped = Math.min(4, Math.max(0.25, zoom));
-      this.zoomMode = clamped;
-      this.viewerHandle.currentScaleValue = String(Math.round(clamped * 1000) / 1000);
+      return "fit-width";
     }
+    if (zoom === "fit-page") {
+      this.viewerHandle.currentScaleValue = "page-fit";
+      return "fit-page";
+    }
+    if (zoom === "actual" || zoom === 1) {
+      this.viewerHandle.currentScaleValue = "page-actual";
+      return zoom === "actual" ? "actual" : 1;
+    }
+    const clamped = Math.min(4, Math.max(0.25, zoom));
+    this.viewerHandle.currentScaleValue = String(Math.round(clamped * 1000) / 1000);
+    return clamped;
+  }
+
+  async setZoom(zoom: PdfZoomPref): Promise<void> {
+    this.zoomMode = this.applyScaleValue(zoom);
+    this.zoomCbs.forEach((cb) => cb(this.zoomMode));
     this.emitLocator();
   }
 
@@ -1229,10 +1263,11 @@ export class PdfEngine implements ReaderEngine {
     const rounded = Math.round(next * 1000) / 1000;
     this.zoomMode = rounded;
     this.viewerHandle.currentScaleValue = String(rounded);
+    this.zoomCbs.forEach((cb) => cb(this.zoomMode));
     this.emitLocator();
   }
 
-  getZoom(): "fit-width" | "fit-page" | number | null {
+  getZoom(): PdfZoomPref | null {
     return this.viewerHandle ? this.zoomMode : (this.session?.zoom ?? null);
   }
 
@@ -1246,7 +1281,12 @@ export class PdfEngine implements ReaderEngine {
     if (handle.scrollMode !== wantScroll) handle.scrollMode = wantScroll;
 
     // SpreadMode: NONE = 0, ODD = 1, EVEN = 2
-    const wideEnough = (this.scrollEl?.clientWidth ?? 0) >= 1000;
+    // Auto shows two pages only when each stays readable (>= 85% of actual size).
+    const currentPage = handle.currentPageNumber || 1;
+    const rawPt = this.session?.pageSize(currentPage)?.width ?? 612;
+    const actualCssWidth = rawPt * (96 / 72);
+    const neededWidth = 2 * actualCssWidth * 0.85 + this.pageSpacing + 32;
+    const wideEnough = (this.scrollEl?.clientWidth ?? 0) >= neededWidth;
     const twoPage =
       this.prefs.spread === "both" || (this.prefs.spread === "auto" && wideEnough);
     const wantSpread = twoPage ? (this.coverFirst ? 2 : 1) : 0;
@@ -1316,6 +1356,10 @@ export class PdfEngine implements ReaderEngine {
 
     this.rotation = prefs.rotation;
     this.coverFirst = prefs.coverFirst;
+    this.pageSpacing = prefs.pageSpacing;
+    if (prefs.zoom !== this.zoomMode) {
+      this.zoomMode = this.applyScaleValue(prefs.zoom);
+    }
     this.applyViewerModes();
 
     const session = this.session;
@@ -1352,6 +1396,8 @@ export class PdfEngine implements ReaderEngine {
     this.internalLinkCbs.clear();
     this.noterefCbs.clear();
     this.highlightCbs.clear();
+    this.zoomCbs.clear();
+    this.noticeCbs.clear();
     const opened = this.opened;
     this.opened = null;
     await opened?.destroy();

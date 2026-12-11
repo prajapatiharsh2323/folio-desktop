@@ -594,6 +594,7 @@ interface UserDataSnapshot {
   docSettings: Record<string, unknown> | undefined;
   settings: unknown;
   pdfAnchors: Record<string, PdfHighlightAnchor> | undefined;
+  pdfPrefs: Record<string, unknown> | undefined;
 }
 
 async function readUserData(fs: FileStore, root: string): Promise<UserDataSnapshot> {
@@ -605,6 +606,10 @@ async function readUserData(fs: FileStore, root: string): Promise<UserDataSnapsh
     rawAnchors?.anchors && typeof rawAnchors.anchors === "object"
       ? (rawAnchors.anchors as Record<string, PdfHighlightAnchor>)
       : undefined;
+  const rawPdfPrefs = asRecordMap(
+    await readOptionalJson(fs, L.pdfPrefs(root)),
+    "pdf-prefs.json",
+  );
   return {
     annotations: asArray(
       await readOptionalJson(fs, L.annotations(root)),
@@ -618,6 +623,7 @@ async function readUserData(fs: FileStore, root: string): Promise<UserDataSnapsh
     docSettings: asRecordMap(await readOptionalJson(fs, L.docSettings(root)), "doc-settings.json"),
     settings: await readOptionalJson(fs, L.settings(root)),
     pdfAnchors: anchorsObj,
+    pdfPrefs: rawPdfPrefs,
   };
 }
 
@@ -745,6 +751,32 @@ async function mergeUserData(
       }
     }
     await lm.pdfAnchors.merge(toMerge);
+  }
+
+  if (staged.pdfPrefs) {
+    const livePrefs = live.pdfPrefs ?? { schema: 1 };
+    const mergedByDoc: Record<string, unknown> = {
+      ...((livePrefs.byDoc as Record<string, unknown> | undefined) ?? {}),
+    };
+    const stagedByDoc = (staged.pdfPrefs.byDoc as Record<string, unknown> | undefined) ?? {};
+    let prefsChanged = false;
+    for (const [stagedDocId, override] of Object.entries(stagedByDoc)) {
+      const docId = idMap.get(stagedDocId) ?? stagedDocId;
+      if (knownDocIds.has(docId) && !(docId in mergedByDoc)) {
+        mergedByDoc[docId] = override;
+        prefsChanged = true;
+      }
+    }
+    const mergedGlobal = livePrefs.global ?? staged.pdfPrefs.global;
+    if (!livePrefs.global && staged.pdfPrefs.global) prefsChanged = true;
+    if (prefsChanged) {
+      await writeJsonAtomic(fs, L.pdfPrefs(root), {
+        schema: 1,
+        ...livePrefs,
+        ...(mergedGlobal !== undefined ? { global: mergedGlobal } : {}),
+        byDoc: mergedByDoc,
+      });
+    }
   }
 
   let progressChanged = 0;

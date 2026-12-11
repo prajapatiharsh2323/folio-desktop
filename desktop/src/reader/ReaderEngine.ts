@@ -1,7 +1,7 @@
 // Reader engine seam (prompt-pack tip #4): everything above this interface is
 // engine-agnostic, so a future engine swap doesn't reopen the app.
 import type { ReadingPrefs } from "../model/types";
-import type { PdfReaderPrefs } from "../model/formatPrefs";
+import type { PdfReaderPrefs, PdfZoomPref } from "../model/formatPrefs";
 import type { SnippetParts } from "../search/occurrences";
 import type { PdfHighlightAnchor } from "../pdf/highlight/anchor";
 
@@ -221,10 +221,12 @@ export interface ReaderEngine {
   capabilities?: ReaderCapabilities;
   /** Current physical page, when the engine is fixed-layout. */
   pageInfo?(): ReaderPageInfo | null;
-  /** Zoom: "fit-width" | "fit-page" | absolute scale (1 = 96/72 CSS px/pt). */
-  setZoom?(zoom: "fit-width" | "fit-page" | number): Promise<void>;
+  /** Zoom: "fit-width" | "fit-page" | "actual" | absolute scale (1 = 96/72 CSS px/pt). */
+  setZoom?(zoom: PdfZoomPref): Promise<void>;
   zoomBy?(direction: 1 | -1): Promise<void>;
-  getZoom?(): "fit-width" | "fit-page" | number | null;
+  getZoom?(): PdfZoomPref | null;
+  /** Emitted when zoom changes from engine interactions (keyboard, wheel, zoomBy). */
+  onZoomChange?(cb: (zoom: PdfZoomPref) => void): () => void;
   /** One line step (48 px) for arrow keys in continuous fixed layout. */
   scrollStep?(direction: 1 | -1, viewFraction?: number): Promise<boolean>;
   /** Drop the live selection so highlight colours are visible. */
@@ -247,6 +249,8 @@ export interface CreateEngineArgs {
   /** bytes of the reading file (reading/book.epub or reading/book.pdf) */
   readingBytes: Uint8Array;
   prefs: ReadingPrefs;
+  /** Desktop-only PDF prefs loaded before opening a PDF; EPUB ignores it. */
+  pdfPrefs?: PdfReaderPrefs | null;
   initial?: ReaderOpenTarget | null;
   /** PDF in-book search text provider (Phase 3); epub ignores it. */
   pageTextProvider?: (page: number) => Promise<string | null>;

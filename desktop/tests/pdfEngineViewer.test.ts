@@ -667,4 +667,44 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     await engine.destroy();
     container.remove();
   });
+
+  it("applies initialPdfPrefs zoom, emits onZoomChange, and gates Auto spread at 85% actual size (P3-1)", async () => {
+    const prefs = {
+      ...DEFAULT_PDF_READER_PREFS,
+      zoom: 1.35 as const,
+      spread: "auto" as const,
+      coverFirst: true,
+    };
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS, null, prefs);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+
+    const zooms: unknown[] = [];
+    (engine as unknown as { onZoomChange?: (cb: (z: unknown) => void) => () => void }).onZoomChange?.(
+      (z) => zooms.push(z),
+    );
+
+    await engine.open(container);
+    const scrollEl = container.querySelector(".folio-pdf-scroll") as HTMLDivElement;
+
+    // Initial zoom from pdfPrefs should be applied
+    expect(engine.getZoom()).toBe(1.35);
+
+    // At 1100px (< 2 * 816 * 0.85 + 16 + 32 = 1435.2), Auto spread stays single-page (0)
+    Object.defineProperty(scrollEl, "clientWidth", { value: 1100, configurable: true });
+    await engine.applyPdfPrefs(prefs);
+    expect((triggerEvents.handle as { spreadMode: number }).spreadMode).toBe(0);
+
+    // At 1500px (>= 1435.2), Auto spread switches to two-page (2 with coverFirst)
+    Object.defineProperty(scrollEl, "clientWidth", { value: 1500, configurable: true });
+    await engine.applyPdfPrefs(prefs);
+    expect((triggerEvents.handle as { spreadMode: number }).spreadMode).toBe(2);
+
+    // Zoom changes emit onZoomChange
+    await engine.zoomBy(1);
+    expect(zooms.length).toBeGreaterThanOrEqual(1);
+
+    await engine.destroy();
+    container.remove();
+  });
 });

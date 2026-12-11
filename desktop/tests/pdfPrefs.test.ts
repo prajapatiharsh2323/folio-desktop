@@ -1,6 +1,6 @@
 // Additive desktop PDF preferences: first-run migration from legacy ReadingPrefs,
 // global/per-document resolution, independent reset, and unknown-key safety.
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { MemoryFileStore } from "../src/lib/fileStore";
 import { PrefsRepo } from "../src/store/repos";
 import { PdfPrefsRepo } from "../src/store/pdfPrefs";
@@ -85,5 +85,31 @@ describe("PdfPrefsRepo", () => {
     const raw = JSON.parse(await fs.readText(L.pdfPrefs("/lib")));
     expect(raw.global.futurePdfSetting).toBe("keep-me");
     expect(raw.futureContainer).toBe(42);
+  });
+
+  it("debounces rapid scheduleWriteDocOverride calls and flushes the last value (P3-1)", async () => {
+    vi.useFakeTimers();
+    try {
+      await legacy.writeGlobal(DEFAULT_READING_PREFS);
+      const base = await repo.global();
+      for (let b = 60; b <= 95; b += 5) {
+        (repo as unknown as {
+          scheduleWriteDocOverride: (id: string, p: typeof base) => void;
+        }).scheduleWriteDocOverride("d1", { ...base, brightness: b });
+      }
+      // Before 400ms, nothing written to d1 yet
+      expect(await repo.docOverride("d1")).toBeNull();
+      await vi.advanceTimersByTimeAsync(450);
+      expect((await repo.docOverride("d1"))?.brightness).toBe(95);
+
+      // Flush writes immediately without waiting for timer
+      (repo as unknown as {
+        scheduleWriteDocOverride: (id: string, p: typeof base) => void;
+      }).scheduleWriteDocOverride("d1", { ...base, brightness: 42 });
+      await (repo as unknown as { flush: () => Promise<void> }).flush();
+      expect((await repo.docOverride("d1"))?.brightness).toBe(42);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
