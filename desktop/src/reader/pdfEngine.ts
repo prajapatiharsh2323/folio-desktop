@@ -1351,7 +1351,6 @@ export class PdfEngine implements ReaderEngine {
     container.dataset.pdfDirection = prefs.direction;
     container.dataset.pdfBackground = prefs.background;
     container.style.setProperty("--pdf-page-spacing", `${prefs.pageSpacing}px`);
-    container.classList.toggle("folio-pdf--focus-workspace", prefs.focusWorkspace);
     if (this.panMode !== prefs.pan) void this.setPanMode(prefs.pan);
 
     this.rotation = prefs.rotation;

@@ -24,6 +24,10 @@
   bottom: 0;
 }
 
+.folio-reader.has-thumbnails .folio-reader__canvas {
+  left: 104px;
+}
+
 .folio-reader__canvas .readium-navigator-iframe {
   position: absolute;
   top: 0;

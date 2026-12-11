@@ -99,8 +99,8 @@
 /* ---- Page thumbnail strip ------------------------------------------------ */
 .folio-pdf-thumbnails {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: 56px;
+  bottom: 24px;
   left: 0;
   z-index: var(--folio-z-panel, 12);
   width: 104px;
@@ -108,6 +108,11 @@
   padding: var(--folio-space-2);
   background: var(--reader-chrome-surface, rgb(0 0 0 / 0.7));
   border-right: 1px solid var(--folio-border);
+}
+
+.folio-reader.is-focus-mode .folio-pdf-thumbnails {
+  top: 0;
+  bottom: 0;
 }
 
 .folio-pdf-thumbnail {
@@ -167,7 +172,6 @@
 .folio-pdf[data-pdf-presentation="night"] .folio-pdf-highlight {
   mix-blend-mode: screen;
 }
-.folio-pdf[data-pdf-presentation="dim"] .folio-pdf-scroll,
 .folio-pdf[data-pdf-background="black"] .folio-pdf-scroll {
   background: #0b0b0c;
 }
@@ -180,19 +184,4 @@
 }
 .folio-pdf[data-pdf-direction="rtl"] .pdfViewer .spread .page {
   direction: ltr;
-}
-
-/* ---- Clicked-highlight popover (R5, hardening §12): fixed menu over the
-   canvas with note/ remove actions; item styles shared with the reduced
-   context menu (.folio-reader-menu__item, reader.css). */
-.folio-pdf-decor-popover {
-  position: fixed;
-  z-index: var(--folio-z-ctxmenu);
-  min-width: 200px;
-  padding: var(--folio-space-2) 0;
-  background: var(--folio-surface, #fffefb);
-  color: var(--folio-text-primary, #22251f);
-  border: var(--folio-divider) solid var(--folio-border);
-  border-radius: var(--folio-radius-card);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
 }

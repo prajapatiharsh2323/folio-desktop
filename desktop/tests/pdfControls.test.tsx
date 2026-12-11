@@ -264,4 +264,38 @@ describe("PDF dead and misrouted controls (P0-8)", () => {
       document.documentElement.classList.remove("folio-fullscreen");
     }
   });
+
+  it("hides dock page indicator when pageNumber is false and keeps docked thumbnails visible while panel is open (P3-3)", async () => {
+    mockPdfPrefs.pageNumber = false;
+    mockPdfPrefs.thumbnails = true;
+    const origOnLocator = mockEngine.onLocator;
+    mockEngine.onLocator.mockImplementation(((cb: (loc: unknown) => void) => {
+      cb({ location: "page-1", href: "page-1", progression: 0, page: 1, pageCount: 3 });
+      return () => {};
+    }) as never);
+    try {
+      act(() => {
+        root!.render(<ReaderScreen />);
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      // Dock page indicator should be hidden when pageNumber is false
+      expect(container.querySelector(".folio-reader-dock__page")).toBeNull();
+
+      // Open Appearance panel: thumbnails must stay visible and docked
+      const appBtn = container.querySelector('button[aria-label="Appearance"]') as HTMLButtonElement | null;
+      await act(async () => {
+        appBtn!.click();
+      });
+      expect(container.querySelector(".folio-pdf-thumbnails")).not.toBeNull();
+      expect(container.querySelector(".folio-reader")?.classList.contains("has-thumbnails")).toBe(true);
+    } finally {
+      mockEngine.onLocator = origOnLocator;
+      mockEngine.onLocator.mockImplementation(() => () => {});
+      mockPdfPrefs.pageNumber = true;
+      mockPdfPrefs.thumbnails = false;
+    }
+  });
 });

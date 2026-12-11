@@ -1172,7 +1172,9 @@ export function ReaderScreen() {
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- full-surface reader canvas; all actions have keyboard shortcuts (07 §1)
     <div
-      className={`folio-reader${chrome.isFocusMode ? " is-focus-mode" : ""}`}
+      className={`folio-reader${chrome.isFocusMode ? " is-focus-mode" : ""}${
+        isPdf && pdfPrefs?.thumbnails && pageInfo ? " has-thumbnails" : ""
+      }`}
       style={
         {
           "--reader-bg": theme.pageBg,
@@ -1195,7 +1197,7 @@ export function ReaderScreen() {
 
       {isPdf && pdfPrefs?.thumbnails && pageInfo && (
         <PdfThumbnailStrip
-          open={chrome.panel !== "appearance"}
+          open={true}
           page={pageInfo.page}
           pageCount={pageInfo.pageCount}
           onSelect={handleGoPage}
@@ -1252,7 +1254,7 @@ export function ReaderScreen() {
             onFocusMode={chrome.toggleFocusMode}
             onSessionInfo={() => setSessionInfoOpen(true)}
             onShortcutsGuide={() => setShortcutsGuideOpen(true)}
-            pageInfo={pageInfo}
+            pageInfo={isPdf && pdfPrefs?.pageNumber === false ? null : pageInfo}
             step={dockStep}
           />
 
@@ -1293,7 +1295,7 @@ export function ReaderScreen() {
               modal={false}
               prefs={pdfPrefs}
               zoom={pdfZoom}
-              pageInfo={pageInfo}
+              pageInfo={isPdf && pdfPrefs?.pageNumber === false ? null : pageInfo}
               onClose={chrome.closePanel}
               onChange={handlePdfPrefsChange}
               onReset={() => void handlePdfReset()}
