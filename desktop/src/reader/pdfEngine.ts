@@ -432,8 +432,8 @@ export class PdfEngine implements ReaderEngine {
     this.pointerDownPos = null;
     if ((sel && !sel.isCollapsed) || e.detail > 1) return;
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
-    // Decoration hits take priority (R5 popover hook, §7.4).
-    if (this.decorationCbs.size > 0 && this.emitDecorationHit(e)) {
+    // Decoration / highlight hits take priority (R5 popover hook, §7.4).
+    if ((this.highlightCbs.size > 0 || this.decorationCbs.size > 0) && this.emitDecorationHit(e)) {
       e.preventDefault();
       return;
     }
@@ -724,10 +724,16 @@ export class PdfEngine implements ReaderEngine {
       for (const r of entry.rects) {
         if (px >= r.left && px <= r.right && py >= r.top && py <= r.bottom) {
           const containerRect = this.container?.getBoundingClientRect();
-          const at = containerRect
-            ? { x: e.clientX - containerRect.left, y: e.clientY - containerRect.top }
-            : undefined;
-          this.decorationCbs.forEach((cb) => cb(entry.id, at));
+          const x = containerRect ? e.clientX - containerRect.left : e.clientX;
+          const y = containerRect ? e.clientY - containerRect.top : e.clientY;
+          let handled = false;
+          for (const cb of this.highlightCbs) {
+            if (cb({ id: entry.id, group: entry.group, x, y })) handled = true;
+          }
+          if (!handled) {
+            const at = containerRect ? { x, y } : undefined;
+            this.decorationCbs.forEach((cb) => cb(entry.id, at));
+          }
           return true;
         }
       }
@@ -1020,8 +1026,6 @@ export class PdfEngine implements ReaderEngine {
   }
 
   onHighlightActivated(cb: (activation: HighlightActivation) => boolean): () => void {
-    // Painted-highlight clicks go through onDecorationClick (§12 popover);
-    // the R5 activation channel stays unused for PDF.
     this.highlightCbs.add(cb);
     return () => this.highlightCbs.delete(cb);
   }

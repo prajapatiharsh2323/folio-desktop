@@ -5,7 +5,6 @@ import { PdfThumbnailStrip } from "../components/PdfThumbnailStrip";
 import { ReaderChrome } from "../components/ReaderChrome";
 import { ReaderContextMenu } from "../components/ReaderContextMenu";
 import { FootnotePopover } from "../components/FootnotePopover";
-import { DecorationPopover } from "../components/DecorationPopover";
 import { ReaderSplash, type SplashPhase } from "../components/ReaderSplash";
 import { TocPanel } from "../components/TocPanel";
 import { InBookSearchPanel } from "../components/InBookSearchPanel";
@@ -157,25 +156,6 @@ export function ReaderScreen() {
     };
   }, [selection]);
 
-  /** Clicked-highlight popover (PDF, R5): anchored at the click, offering
-   *  note editing and removal. Resolved lazily — the engine only reports the
-   *  decoration id, the annotation lookup happens when the popover opens. */
-  const [decorPopover, setDecorPopover] = useState<{
-    id: string;
-    x: number;
-    y: number;
-  } | null>(null);
-  const decorationClickRef = useRef<(id: string, at?: { x: number; y: number }) => void>(() => {});
-  useEffect(() => {
-    decorationClickRef.current = (id, at) => {
-      setDecorPopover({
-        id,
-        x: at?.x ?? window.innerWidth / 2,
-        y: at?.y ?? window.innerHeight / 2,
-      });
-    };
-  }, []);
-
   const [noteEditorOpen, setNoteEditorOpen] = useState(false);
   const [editingAnnotation, setEditingAnnotation] = useState<Annotation | null>(null);
   const [quoteCardOpen, setQuoteCardOpen] = useState(false);
@@ -288,7 +268,7 @@ export function ReaderScreen() {
    *  so the chrome hook's sync effect only runs when one actually changes. */
   const holds = useMemo(
     () => [
-      { reason: "menu" as ChromeHold, active: ctxMenu !== null || decorPopover !== null },
+      { reason: "menu" as ChromeHold, active: ctxMenu !== null || highlightPop !== null },
       {
         reason: "dialog" as ChromeHold,
         active: noteEditorOpen || quoteCardOpen || sessionInfoOpen || shortcutsGuideOpen,
@@ -297,7 +277,7 @@ export function ReaderScreen() {
     ],
     [
       ctxMenu,
-      decorPopover,
+      highlightPop,
       noteEditorOpen,
       quoteCardOpen,
       sessionInfoOpen,
@@ -375,7 +355,6 @@ export function ReaderScreen() {
     keepAwakeRef,
     selectionRef,
     contextMenuRef,
-    decorationClickRef,
     isFocusModeRef,
     previousPercentRef,
     setChromeVisible,
@@ -926,39 +905,6 @@ export function ReaderScreen() {
     setSelection(null);
   }, []);
 
-  /** Popover action: open the note editor for an existing highlight. */
-  const editDecorationNote = useCallback(
-    (id: string) => {
-      const annotation = annotations.find((a) => a.id === id) ?? null;
-      setDecorPopover(null);
-      if (!annotation) return;
-      setEditingAnnotation(annotation);
-      setNoteDraft(annotation.note ?? "");
-      setNoteEditorOpen(true);
-    },
-    [annotations],
-  );
-
-  /** Popover action: remove the highlight (same path as the TOC panel's
-   *  delete), then repaint the page decorations. */
-  const removeDecoration = useCallback(
-    async (id: string) => {
-      setDecorPopover(null);
-      if (!doc) return;
-      try {
-        await getLibraryManager().annotations.remove(id);
-        await refreshAnnotations(doc.docId);
-        showNavNotice("Highlight removed.");
-      } catch (e) {
-        handleError(e, {
-          context: "reader.annotations.remove",
-          userMessage: "The highlight could not be removed.",
-        });
-      }
-    },
-    [doc, refreshAnnotations, showNavNotice],
-  );
-
   const saveNote = useCallback(async () => {
     if (editingAnnotation) {
       const lm = getLibraryManager();
@@ -1285,17 +1231,6 @@ export function ReaderScreen() {
           )}
 
           {footnote && <FootnotePopover activation={footnote} onClose={() => setFootnote(null)} />}
-
-          {decorPopover && (
-            <DecorationPopover
-              x={decorPopover.x}
-              y={decorPopover.y}
-              hasNote={(annotations.find((a) => a.id === decorPopover.id)?.note ?? null) !== null}
-              onClose={() => setDecorPopover(null)}
-              onEditNote={() => editDecorationNote(decorPopover.id)}
-              onRemove={() => void removeDecoration(decorPopover.id)}
-            />
-          )}
 
           {isPdf && pdfPrefs ? (
             <PdfAppearancePanel

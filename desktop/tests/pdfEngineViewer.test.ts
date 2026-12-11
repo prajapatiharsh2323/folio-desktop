@@ -374,4 +374,75 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
       await engine.destroy();
     }
   });
+
+  it("fires onHighlightActivated with host-relative coords when a painted highlight is clicked (P2-3)", async () => {
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS);
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () =>
+      ({ left: 20, top: 10, width: 800, height: 600, right: 820, bottom: 610 }) as DOMRect;
+    document.body.appendChild(container);
+    await engine.open(container);
+
+    const pageEl = document.createElement("div");
+    pageEl.className = "page";
+    pageEl.dataset.pageNumber = "1";
+    pageEl.getBoundingClientRect = () =>
+      ({ left: 120, top: 110, width: 400, height: 500, right: 520, bottom: 610 }) as DOMRect;
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    const span = document.createElement("span");
+    span.textContent = "hello world";
+    textLayer.appendChild(span);
+    pageEl.appendChild(textLayer);
+    const viewerEl = container.querySelector(".pdfViewer") ?? container;
+    viewerEl.appendChild(pageEl);
+    (triggerEvents.handle as { getPageElement: (p: number) => HTMLElement | null }).getPageElement =
+      (p) => (p === 1 ? pageEl : null);
+
+    const activated: { id: string; x: number; y: number }[] = [];
+    engine.onHighlightActivated((act) => {
+      activated.push(act);
+      return true;
+    });
+
+    const origCreateRange = document.createRange.bind(document);
+    const spy = vi.spyOn(document, "createRange").mockImplementation(() => {
+      const r = origCreateRange();
+      r.getClientRects = () =>
+        [{ left: 160, top: 210, width: 80, height: 20, right: 240, bottom: 230 }] as unknown as DOMRectList;
+      return r;
+    });
+
+    try {
+      await engine.applyDecorations([
+        {
+          id: "hl-p2-3",
+          locator: "page-1?q=hello",
+          style: "highlight",
+          color: "#ffee7a",
+        },
+      ]);
+      const decorEl = pageEl.querySelector(".folio-pdf-decorations") as HTMLElement;
+      decorEl.getBoundingClientRect = () =>
+        ({ left: 120, top: 110, width: 400, height: 500, right: 520, bottom: 610 }) as DOMRect;
+      // Re-run after decorEl has non-zero bounding rect
+      await engine.applyDecorations([
+        {
+          id: "hl-p2-3",
+          locator: "page-1?q=hello",
+          style: "highlight",
+          color: "#ffee7a",
+        },
+      ]);
+
+      // Click inside (160..240, 210..230) -> e.g. clientX=180, clientY=215
+      // Host-relative: (180 - 20, 215 - 10) = (160, 205)
+      pageEl.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 180, clientY: 215 }));
+      expect(activated).toEqual([{ id: "hl-p2-3", group: "highlights", x: 160, y: 205 }]);
+    } finally {
+      spy.mockRestore();
+      await engine.destroy();
+      container.remove();
+    }
+  });
 });

@@ -59,9 +59,8 @@ interface UseReaderEngineOptions {
   /** A live selection owns the pointer — edge clicks must not turn the page. */
   selectionRef: MutableRefObject<TextSelectionInfo | null>;
   contextMenuRef: MutableRefObject<(x: number, y: number) => void>;
-  /** A painted highlight/annotation box was clicked (PDF popover hook, R5).
-   *  Implemented by the PDF engine only; kept current via the ref pattern. */
-  decorationClickRef: MutableRefObject<(id: string, at?: { x: number; y: number }) => void>;
+  /** A painted highlight/annotation box was clicked (optional legacy hook). */
+  decorationClickRef?: MutableRefObject<(id: string, at?: { x: number; y: number }) => void>;
   /** Focus mode is read through this ref inside engine callbacks (E2 fix). */
   isFocusModeRef: MutableRefObject<boolean>;
   previousPercentRef: MutableRefObject<number | null>;
@@ -325,7 +324,7 @@ export function useReaderEngine({
     // Optional engine API (Readium has no painted decorations): wired when the
     // engine implements it (PDF).
     const offDecorClick = engine.onDecorationClick?.((id, at) => {
-      decorationClickRef.current(id, at);
+      decorationClickRef?.current(id, at);
     });
 
     void (async () => {
