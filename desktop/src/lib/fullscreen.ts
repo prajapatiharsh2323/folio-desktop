@@ -71,3 +71,26 @@ export async function exitFullscreen(): Promise<void> {
   }
   markDom(false);
 }
+
+/** Enter or exit fullscreen via Tauri window API (or DOM fallback). */
+export async function setFullscreen(fullscreen: boolean): Promise<void> {
+  if (!fullscreen) {
+    await exitFullscreen();
+    return;
+  }
+  if (isTauri()) {
+    try {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      const win = getCurrentWindow();
+      if (!(await win.isFullscreen())) await win.setFullscreen(true);
+    } catch (e) {
+      handleError(e, { context: "shell.fullscreen" });
+    }
+    markDom(true);
+    return;
+  }
+  if (typeof document !== "undefined" && !document.fullscreenElement) {
+    await document.documentElement.requestFullscreen?.();
+  }
+  markDom(true);
+}

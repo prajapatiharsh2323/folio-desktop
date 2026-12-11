@@ -218,4 +218,50 @@ describe("PDF dead and misrouted controls (P0-8)", () => {
     expect(mockEngine.setZoom).toHaveBeenCalledWith("fit-width");
     expect(toasts.some((t) => /Text size/i.test(t.text))).toBe(false);
   });
+
+  it("keeps focus mode exited when other PDF settings change and uses lib/fullscreen (P3-2)", async () => {
+    mockPdfPrefs.focusWorkspace = true;
+    const reqFs = vi.fn(async () => {});
+    const exitFs = vi.fn(async () => {});
+    document.documentElement.requestFullscreen = reqFs;
+    document.exitFullscreen = exitFs;
+
+    try {
+      act(() => {
+        root!.render(<ReaderScreen />);
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      expect(document.documentElement.classList.contains("folio-fullscreen")).toBe(true);
+
+      // Exit focus mode via keyboard 'f'
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true }));
+      });
+      expect(document.documentElement.classList.contains("folio-fullscreen")).toBe(false);
+
+      // Open Appearance panel and change another PDF setting (e.g. Warm presentation)
+      const appBtn = container.querySelector('button[aria-label="Appearance"]') as HTMLButtonElement | null;
+      expect(appBtn).not.toBeNull();
+      await act(async () => {
+        appBtn!.click();
+      });
+      const warmBtn = Array.from(container.querySelectorAll("button")).find(
+        (b) => b.textContent?.trim() === "Warm",
+      );
+      expect(warmBtn).toBeDefined();
+      await act(async () => {
+        warmBtn!.click();
+      });
+
+      // Focus mode must stay exited!
+      expect(document.documentElement.classList.contains("folio-fullscreen")).toBe(false);
+      expect(container.querySelector(".folio-reader")?.classList.contains("is-focus")).toBe(false);
+    } finally {
+      mockPdfPrefs.focusWorkspace = false;
+      document.documentElement.classList.remove("folio-fullscreen");
+    }
+  });
 });

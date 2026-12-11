@@ -46,6 +46,7 @@ import { flushAndClose } from "../lib/lifecycle";
 import { formatTimeLeft, formatChapterTimeLeft } from "../reader/pace";
 import { hrefOf, sameLocation } from "../reader/locatorCodec";
 import { resolveReaderTheme, scrimAlpha } from "../reader/readerThemes";
+import { setFullscreen, exitFullscreen } from "../lib/fullscreen";
 import { isTauri, KeepAwakeController } from "../reader/keepAwake";
 import { useInBookSearch } from "./reader/useInBookSearch";
 import { useReaderChrome } from "./reader/useReaderChrome";
@@ -568,23 +569,39 @@ export function ReaderScreen() {
   const { closePanel, exitFocusMode } = chrome;
 
   // PDF full-screen focus workspace: hide the chrome and request native
-  // fullscreen. User-driven focus toggles stay independent of this pref.
+  // fullscreen via lib/fullscreen. Applied only on open and when its own
+  // switch changes; leaving focus mode stays left across other setting edits.
   const focusModeRef = useRef(false);
   focusModeRef.current = chrome.isFocusMode;
   const toggleFocusMode = chrome.toggleFocusMode;
+  const focusWorkspacePref = pdfPrefs?.focusWorkspace;
+  const focusWorkspaceAppliedRef = useRef<{ docId: string; value: boolean } | null>(null);
+  const enteredFocusFullscreenRef = useRef(false);
   useEffect(() => {
-    if (!isPdf || !pdfPrefs) return;
-    const want = pdfPrefs.focusWorkspace;
-    if (focusModeRef.current !== want) toggleFocusMode();
-    try {
-      if (want && !document.fullscreenElement) {
-        void document.documentElement.requestFullscreen?.().catch(() => {});
-      }
-      if (!want && document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
-    } catch {
-      /* fullscreen is best-effort (CSP / host window constraints) */
+    if (!isPdf || !doc?.docId || focusWorkspacePref === undefined) return;
+    const prev = focusWorkspaceAppliedRef.current;
+    if (prev && prev.docId === doc.docId && prev.value === focusWorkspacePref) return;
+    focusWorkspaceAppliedRef.current = { docId: doc.docId, value: focusWorkspacePref };
+    if (focusModeRef.current !== focusWorkspacePref) toggleFocusMode();
+    enteredFocusFullscreenRef.current = focusWorkspacePref;
+    void setFullscreen(focusWorkspacePref).catch(() => {});
+  }, [isPdf, doc?.docId, focusWorkspacePref, toggleFocusMode]);
+
+  useEffect(() => {
+    if (!chrome.isFocusMode && enteredFocusFullscreenRef.current) {
+      enteredFocusFullscreenRef.current = false;
+      void exitFullscreen().catch(() => {});
     }
-  }, [isPdf, pdfPrefs, toggleFocusMode]);
+  }, [chrome.isFocusMode]);
+
+  useEffect(() => {
+    return () => {
+      if (enteredFocusFullscreenRef.current) {
+        enteredFocusFullscreenRef.current = false;
+        void exitFullscreen().catch(() => {});
+      }
+    };
+  }, [doc?.docId]);
 
   // ---- in-book search (extracted hook) ---------------------------------------
   // Open state lives in the chrome's single panel slot (R8): search, TOC and
