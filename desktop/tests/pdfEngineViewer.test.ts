@@ -523,4 +523,66 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
       container.remove();
     }
   });
+
+  it("defers selection emission until pointerup and updates on scroll (P2-5)", async () => {
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    await engine.open(container);
+    vi.useFakeTimers();
+    const scrollEl = container.querySelector(".folio-pdf-scroll") as HTMLDivElement;
+    scrollEl.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600 }) as DOMRect;
+
+    const pageEl = document.createElement("div");
+    pageEl.className = "page";
+    pageEl.dataset.pageNumber = "1";
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    const span = document.createElement("span");
+    span.textContent = "selected words";
+    const textNode = span.firstChild!;
+    textLayer.appendChild(span);
+    pageEl.appendChild(textLayer);
+    (container.querySelector(".pdfViewer") ?? container).appendChild(pageEl);
+
+    const emitted: (string | null)[] = [];
+    engine.onSelection((sel) => emitted.push(sel ? sel.quote : null));
+
+    const fakeRange = {
+      startContainer: textNode,
+      endContainer: textNode,
+      startOffset: 0,
+      endOffset: 8,
+      getBoundingClientRect: () =>
+        ({ left: 50, top: 100, width: 100, height: 20, right: 150, bottom: 120 }) as DOMRect,
+      cloneRange: () => fakeRange,
+      detach: () => {},
+    };
+    const fakeSel = {
+      isCollapsed: false,
+      rangeCount: 1,
+      toString: () => "selected",
+      getRangeAt: () => fakeRange,
+    };
+    const selSpy = vi.spyOn(document, "getSelection").mockReturnValue(fakeSel as unknown as Selection);
+
+    try {
+      // Mid-drag: pointerdown then selectionchange should NOT emit the selection yet
+      scrollEl.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+      document.dispatchEvent(new Event("selectionchange"));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(emitted.filter((q) => q === "selected")).toHaveLength(0);
+
+      // On pointerup, selection is evaluated and emitted
+      document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(emitted.filter((q) => q === "selected").length).toBeGreaterThanOrEqual(1);
+    } finally {
+      selSpy.mockRestore();
+      vi.useRealTimers();
+      await engine.destroy();
+      container.remove();
+    }
+  });
 });

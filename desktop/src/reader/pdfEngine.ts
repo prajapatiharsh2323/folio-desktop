@@ -93,6 +93,7 @@ export class PdfEngine implements ReaderEngine {
   private panMode = false;
   private panStart: { x: number; y: number; left: number; top: number } | null = null;
   private pointerDownPos: { x: number; y: number } | null = null;
+  private pointerSelecting = false;
   private zoomMode: "fit-width" | "fit-page" | number = "fit-width";
   private coverFirst = false;
   private rotation: 0 | 90 | 180 | 270 = 0;
@@ -274,6 +275,23 @@ export class PdfEngine implements ReaderEngine {
     const onPointerDown = (e: PointerEvent) => {
       this.emitPointerActivity();
       this.recordPointerDown(e);
+      if (e.button === 0 && !this.panMode) {
+        this.pointerSelecting = true;
+        this.emitSelection(null);
+      }
+    };
+    const onPointerRelease = () => {
+      if (!this.pointerSelecting) return;
+      this.pointerSelecting = false;
+      this.scheduleSelection();
+    };
+    const onKeyUp = () => {
+      if (!this.pointerSelecting) this.scheduleSelection();
+    };
+    const onScrollSelection = () => {
+      if (this.lastSelectionKey !== null && !this.pointerSelecting) {
+        this.evaluateSelection();
+      }
     };
     const onPanDown = (e: PointerEvent) => this.onPanDown(e);
     const onPanMove = (e: PointerEvent) => this.onPanMove(e);
@@ -283,12 +301,16 @@ export class PdfEngine implements ReaderEngine {
     const onSelectionChange = () => this.scheduleSelection();
     const onCopy = (e: ClipboardEvent) => this.handleCopyEvent(e);
     scroll.addEventListener("wheel", onWheel, { passive: false });
+    scroll.addEventListener("scroll", onScrollSelection, { passive: true });
     scroll.addEventListener("pointermove", onPointerMove, { passive: true });
     scroll.addEventListener("pointerdown", onPointerDown, { passive: true });
     scroll.addEventListener("pointerdown", onPanDown);
     scroll.addEventListener("pointermove", onPanMove);
     scroll.addEventListener("pointerup", onPanUp);
     scroll.addEventListener("pointercancel", onPanUp);
+    doc.addEventListener("pointerup", onPointerRelease);
+    doc.addEventListener("pointercancel", onPointerRelease);
+    doc.addEventListener("keyup", onKeyUp);
     viewerEl.addEventListener("click", onClick);
     viewerEl.addEventListener("contextmenu", onContextMenu);
     doc.addEventListener("selectionchange", onSelectionChange);
@@ -298,12 +320,16 @@ export class PdfEngine implements ReaderEngine {
     if (ro) ro.observe(scroll);
     this.cleanupDom = () => {
       scroll.removeEventListener("wheel", onWheel);
+      scroll.removeEventListener("scroll", onScrollSelection);
       scroll.removeEventListener("pointermove", onPointerMove);
       scroll.removeEventListener("pointerdown", onPanDown);
       scroll.removeEventListener("pointermove", onPanMove);
       scroll.removeEventListener("pointerup", onPanUp);
       scroll.removeEventListener("pointercancel", onPanUp);
       scroll.removeEventListener("pointerdown", onPointerDown);
+      doc.removeEventListener("pointerup", onPointerRelease);
+      doc.removeEventListener("pointercancel", onPointerRelease);
+      doc.removeEventListener("keyup", onKeyUp);
       viewerEl.removeEventListener("click", onClick);
       viewerEl.removeEventListener("contextmenu", onContextMenu);
       doc.removeEventListener("selectionchange", onSelectionChange);
@@ -465,7 +491,7 @@ export class PdfEngine implements ReaderEngine {
   // ---- selection (§7.4) ------------------------------------------------------
 
   private scheduleSelection(): void {
-    if (this.destroyed) return;
+    if (this.destroyed || this.pointerSelecting) return;
     if (this.selectionTimer) clearTimeout(this.selectionTimer);
     this.selectionTimer = setTimeout(() => {
       this.selectionTimer = null;
@@ -523,7 +549,7 @@ export class PdfEngine implements ReaderEngine {
 
     // Toolbar rect: viewport coords of the selection's bounding box, like
     // the Readium engine's selection info.
-    const rects = range.getClientRects();
+    const rects = range.getClientRects?.() ?? [];
     let top = Infinity;
     let left = Infinity;
     let right = -Infinity;
@@ -540,6 +566,13 @@ export class PdfEngine implements ReaderEngine {
       left = box.left;
       right = box.right;
       bottom = box.bottom;
+    }
+    if (this.scrollEl) {
+      const sr = this.scrollEl.getBoundingClientRect();
+      if (sr.height > 0 && (bottom < sr.top || top > sr.bottom)) {
+        this.emitSelection(null);
+        return;
+      }
     }
 
     const clonedRange = range.cloneRange();
@@ -602,7 +635,7 @@ export class PdfEngine implements ReaderEngine {
 
   private emitSelection(info: TextSelectionInfo | null): void {
     const key = info
-      ? `${info.location}:${info.quote}:${info.prefix}:${info.suffix}:${info.rect.top.toFixed(1)}`
+      ? `${info.location}:${info.quote}:${info.prefix}:${info.suffix}:${info.rect.top.toFixed(1)}:${info.rect.left.toFixed(1)}`
       : null;
     if (key === this.lastSelectionKey) return;
     this.lastSelectionKey = key;

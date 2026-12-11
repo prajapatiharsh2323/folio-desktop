@@ -1,4 +1,9 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { FolioIcons } from "./FolioIcons";
+
+const MARGIN = 8;
+const DEFAULT_WIDTH = 340;
+const DEFAULT_HEIGHT = 40;
 
 const SWATCHES: { color: string; label: string; css: string }[] = [
   { color: "yellow", label: "Yellow", css: "var(--folio-swatch-yellow)" },
@@ -23,6 +28,24 @@ export interface SelectionToolbarProps {
   copyDisabled?: boolean;
 }
 
+function computeToolbarPos(
+  rect: { top: number; left: number; bottom: number; right: number },
+  width: number,
+  height: number,
+): { top: number; left: number } {
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 768;
+  const aboveTop = rect.top - height - MARGIN;
+  const belowTop = rect.bottom + MARGIN;
+  const rawTop =
+    aboveTop < MARGIN && belowTop + height <= vh - MARGIN ? belowTop : aboveTop;
+  const maxTop = Math.max(MARGIN, vh - height - MARGIN);
+  const maxLeft = Math.max(MARGIN, vw - width - MARGIN);
+  const top = Math.min(maxTop, Math.max(MARGIN, rawTop));
+  const left = Math.min(maxLeft, Math.max(MARGIN, (rect.left + rect.right) / 2 - width / 2));
+  return { top, left };
+}
+
 /** Floating selection toolbar (04 §7): 4 swatches, Add note, Copy,
  *  Copy with citation, Share. */
 export function SelectionToolbar({
@@ -35,14 +58,26 @@ export function SelectionToolbar({
   onCopyCitation,
   copyDisabled = false,
 }: SelectionToolbarProps) {
-  const top = Math.max(8, rect.top - 48);
-  const left = Math.min(window.innerWidth - 340, Math.max(8, (rect.left + rect.right) / 2 - 170));
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number }>(() =>
+    computeToolbarPos(rect, DEFAULT_WIDTH, DEFAULT_HEIGHT),
+  );
+
+  useLayoutEffect(() => {
+    const el = toolbarRef.current;
+    const measured = el?.getBoundingClientRect();
+    const width = measured && measured.width > 0 ? measured.width : DEFAULT_WIDTH;
+    const height = measured && measured.height > 0 ? measured.height : DEFAULT_HEIGHT;
+    setPos(computeToolbarPos(rect, width, height));
+  }, [rect, copyDisabled]);
+
   return (
     <div
+      ref={toolbarRef}
       className="folio-selection-toolbar"
       role="toolbar"
       aria-label="Selection actions"
-      style={{ top, left }}
+      style={{ top: pos.top, left: pos.left }}
     >
       {SWATCHES.map((s) => (
         <button

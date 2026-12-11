@@ -852,6 +852,12 @@ export function ReaderScreen() {
     goForward: goForwardInHistory,
     onTextSize: adjustTextSize,
     stepChapter,
+    onHighlightSelection: (color) => {
+      const sel = selectionRef.current;
+      if (!sel) return false;
+      void toggleHighlight(color, sel);
+      return true;
+    },
     clearSelection: () => {
       setSelection(null);
       engineRef.current?.clearSelection?.();

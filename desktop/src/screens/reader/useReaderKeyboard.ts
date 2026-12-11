@@ -59,6 +59,8 @@ interface UseReaderKeyboardOptions {
   /** `[` / `]`: previous / next chapter in the TOC order. */
   stepChapter: (direction: "next" | "previous") => void;
 
+  /** Keys 1-4: highlight the active selection in yellow/green/blue/pink. Returns true when handled. */
+  onHighlightSelection?: (color: "yellow" | "green" | "blue" | "pink") => boolean | void;
   // Interactions owned by the screen
   clearSelection: () => void;
   ctxMenu: { x: number; y: number } | null;
@@ -97,6 +99,7 @@ export function useReaderKeyboard({
   goForward,
   onTextSize,
   stepChapter,
+  onHighlightSelection,
   clearSelection,
   ctxMenu,
   clearCtxMenu,
@@ -271,6 +274,18 @@ export function useReaderKeyboard({
           if (event.shiftKey) searchPrev();
           else searchNext();
           break;
+        case "1":
+        case "2":
+        case "3":
+        case "4": {
+          if (!bare || !onHighlightSelection) break;
+          const colors = ["yellow", "green", "blue", "pink"] as const;
+          const color = colors[Number(event.key) - 1];
+          if (color && onHighlightSelection(color) !== false) {
+            event.preventDefault();
+          }
+          break;
+        }
         case "?":
           if (!bare) break;
           event.preventDefault();
@@ -322,6 +337,7 @@ export function useReaderKeyboard({
     setMenu,
     onTextSize,
     stepChapter,
+    onHighlightSelection,
     setShortcutsGuideOpen,
     searchNext,
     searchPrev,
