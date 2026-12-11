@@ -21,7 +21,12 @@ import type { PdfReaderPrefs } from "../model/formatPrefs";
 import { resolveReaderTheme } from "./readerThemes";
 import { hrefForPage, pageFromHref } from "../pdf/pdfLayout";
 import { decodeLocation, MAX_DECORATION_ANCHOR_CHARS } from "./locatorCodec";
-import { bestQuoteOccurrence, extractContext } from "../pdf/quoteMatch";
+import { bestQuoteOccurrence } from "../pdf/quoteMatch";
+import {
+  capturePageAnchorPart,
+  quoteHash,
+  type PdfAnchorPart,
+} from "../pdf/highlight/anchor";
 import { findPdfSearchHits, type PdfSearchPage } from "../pdf/pdfSearch";
 import { noCopyFromPermissions } from "../pdf/permissions";
 import type { PDFDocumentProxy, PdfViewerHandle } from "../pdf/pdfjsAdapter";
@@ -473,14 +478,21 @@ export class PdfEngine implements ReaderEngine {
       return;
     }
     const range = sel.getRangeAt(0);
-    const anchor =
+    const startNodeEl =
       range.startContainer.nodeType === 1
         ? (range.startContainer as HTMLElement)
         : range.startContainer.parentElement;
-    const pageEl = anchor?.closest?.(".page[data-page-number], .folio-pdf-pagebox") as
+    const endNodeEl =
+      range.endContainer.nodeType === 1
+        ? (range.endContainer as HTMLElement)
+        : range.endContainer.parentElement;
+    const startPageEl = startNodeEl?.closest?.(".page[data-page-number], .folio-pdf-pagebox") as
       | HTMLElement
       | null;
-    if (!pageEl) {
+    const endPageEl = endNodeEl?.closest?.(".page[data-page-number], .folio-pdf-pagebox") as
+      | HTMLElement
+      | null;
+    if (!startPageEl) {
       this.emitSelection(null);
       return;
     }
@@ -490,11 +502,16 @@ export class PdfEngine implements ReaderEngine {
       this.emitSelection(null);
       return;
     }
-    const page = Number(pageEl.dataset.pageNumber ?? pageEl.dataset.page);
-    if (!Number.isFinite(page)) {
+    const startPage = Number(startPageEl.dataset.pageNumber ?? startPageEl.dataset.page);
+    const endPage = endPageEl
+      ? Number(endPageEl.dataset.pageNumber ?? endPageEl.dataset.page)
+      : startPage;
+    if (!Number.isFinite(startPage) || !Number.isFinite(endPage)) {
       this.emitSelection(null);
       return;
     }
+    const firstPage = Math.min(startPage, endPage);
+    const lastPage = Math.max(startPage, endPage);
 
     // Toolbar rect: viewport coords of the selection's bounding box, like
     // the Readium engine's selection info.
@@ -517,35 +534,62 @@ export class PdfEngine implements ReaderEngine {
       bottom = box.bottom;
     }
 
-    // Prefix/suffix come from the page's joined text (32 chars, plan §4).
-    void this.session
-      ?.pageText(page)
-      .then((text) => {
+    const clonedRange = range.cloneRange();
+    const rootEl = this.viewerEl ?? this.container;
+    const pageEls = new Map<number, HTMLElement>();
+    for (let p = firstPage; p <= lastPage; p++) {
+      const el =
+        this.viewerHandle?.getPageElement(p) ??
+        (rootEl.querySelector(
+          `.page[data-page-number="${p}"], .folio-pdf-pagebox[data-page="${p}"]`,
+        ) as HTMLElement | null);
+      if (el) pageEls.set(p, el);
+    }
+
+    void (async () => {
+      try {
+        const parts: PdfAnchorPart[] = [];
+        let firstPrefix = "";
+        let lastSuffix = "";
+        for (let p = firstPage; p <= lastPage; p++) {
+          const el = pageEls.get(p);
+          if (!el) continue;
+          const canonical =
+            (await this.session?.canonicalPageText?.(p)) ??
+            (await this.session?.pageText(p)) ??
+            "";
+          if (seq !== this.selectionSeq || this.destroyed) return;
+          const captured = capturePageAnchorPart(p, el, clonedRange, canonical, this.rotation);
+          if (!captured) continue;
+          if (parts.length === 0) firstPrefix = captured.prefix;
+          lastSuffix = captured.suffix;
+          parts.push(captured.part);
+        }
+        clonedRange.detach?.();
         if (seq !== this.selectionSeq || this.destroyed) return;
-        const context = extractContext(text, quote);
-        // Only emit once context is available; a cache miss costs one
-        // getTextContent call per selection.
         const info: TextSelectionInfo = {
           quote,
-          prefix: context.prefix,
-          suffix: context.suffix,
-          location: hrefForPage(page),
+          prefix: firstPrefix,
+          suffix: lastSuffix,
+          location: hrefForPage(firstPage),
           chapterId: null,
           rect: { top, left, bottom, right },
+          ...(parts.length > 0 ? { anchor: { quoteHash: quoteHash(quote), parts } } : {}),
         };
         this.emitSelection(info);
-      })
-      .catch(() => {
+      } catch {
+        clonedRange.detach?.();
         if (seq !== this.selectionSeq || this.destroyed) return;
         this.emitSelection({
           quote,
           prefix: "",
           suffix: "",
-          location: hrefForPage(page),
+          location: hrefForPage(firstPage),
           chapterId: null,
           rect: { top, left, bottom, right },
         });
-      });
+      }
+    })();
   }
 
   private emitSelection(info: TextSelectionInfo | null): void {

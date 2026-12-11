@@ -146,6 +146,9 @@ export function useAnnotations({
       };
       try {
         await lm.annotations.add(annotation);
+        if (sel.anchor) {
+          await lm.pdfAnchors.set(annotation.id, sel.anchor);
+        }
       } catch (e) {
         handleError(e, {
           context: "reader.annotations.add",
@@ -253,8 +256,11 @@ export function useAnnotations({
   const deleteAnnotation = useCallback(
     async (annotation: Annotation): Promise<boolean> => {
       const lm = getLibraryManager();
+      let savedAnchor: Awaited<ReturnType<typeof lm.pdfAnchors.get>> = null;
       try {
+        savedAnchor = await lm.pdfAnchors.get(annotation.id);
         await lm.annotations.remove(annotation.id);
+        await lm.pdfAnchors.remove(annotation.id);
       } catch (e) {
         handleError(e, {
           context: "reader.annotations.remove",
@@ -279,6 +285,9 @@ export function useAnnotations({
             void (async () => {
               try {
                 await lm.annotations.add(annotation);
+                if (savedAnchor) {
+                  await lm.pdfAnchors.set(annotation.id, savedAnchor);
+                }
               } catch (e) {
                 handleError(e, {
                   context: "reader.annotations.undo",

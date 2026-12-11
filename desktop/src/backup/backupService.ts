@@ -16,6 +16,7 @@ import { libraryLayout as L } from "../lib/libraryPaths";
 import { sha256Hex } from "../lib/sha256";
 import { newUuid, nowIso } from "../model/ids";
 import type { Annotation, Collection, DocMeta, Manifest, Progress } from "../model/types";
+import type { PdfHighlightAnchor } from "../pdf/highlight/anchor";
 import { LibraryManager } from "../store/libraryManager";
 import { readJsonAsync, writeJsonAtomic } from "../store/jsonio";
 import {
@@ -592,9 +593,18 @@ interface UserDataSnapshot {
   collections: Collection[] | undefined;
   docSettings: Record<string, unknown> | undefined;
   settings: unknown;
+  pdfAnchors: Record<string, PdfHighlightAnchor> | undefined;
 }
 
 async function readUserData(fs: FileStore, root: string): Promise<UserDataSnapshot> {
+  const rawAnchors = asRecordMap(
+    await readOptionalJson(fs, L.pdfAnchors(root)),
+    "pdf-anchors.json",
+  );
+  const anchorsObj =
+    rawAnchors?.anchors && typeof rawAnchors.anchors === "object"
+      ? (rawAnchors.anchors as Record<string, PdfHighlightAnchor>)
+      : undefined;
   return {
     annotations: asArray(
       await readOptionalJson(fs, L.annotations(root)),
@@ -607,6 +617,7 @@ async function readUserData(fs: FileStore, root: string): Promise<UserDataSnapsh
     ) as Collection[],
     docSettings: asRecordMap(await readOptionalJson(fs, L.docSettings(root)), "doc-settings.json"),
     settings: await readOptionalJson(fs, L.settings(root)),
+    pdfAnchors: anchorsObj,
   };
 }
 
@@ -724,6 +735,16 @@ async function mergeUserData(
   }
   if (annotationsChanged > 0) {
     await lm.annotations.writeAll([...annotations.values()]);
+  }
+
+  if (staged.pdfAnchors) {
+    const toMerge: Record<string, PdfHighlightAnchor> = {};
+    for (const [annId, anchor] of Object.entries(staged.pdfAnchors)) {
+      if (annotations.has(annId) && !(live.pdfAnchors && annId in live.pdfAnchors)) {
+        toMerge[annId] = anchor;
+      }
+    }
+    await lm.pdfAnchors.merge(toMerge);
   }
 
   let progressChanged = 0;

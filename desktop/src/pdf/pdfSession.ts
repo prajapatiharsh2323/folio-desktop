@@ -24,6 +24,7 @@ import {
 import type { TocEntry } from "../reader/ReaderEngine";
 import type { ReadingPrefs } from "../model/types";
 import { extractPageText } from "./pdfText";
+import { canonicalPageText as buildCanonicalPageText } from "./highlight/anchor";
 
 export interface PdfOutlineRaw {
   title: string | null;
@@ -59,6 +60,7 @@ export class PdfSession {
   private _viewport: ViewportSize = { width: 800, height: 1000 };
   private layout: PageLayout | null = null;
   private textCache = new Map<number, string>();
+  private canonicalCache = new Map<number, string>();
   /** 1-based page the reading line sits on */
   private _page = 1;
 
@@ -187,6 +189,23 @@ export class PdfSession {
       if (oldest !== undefined) this.textCache.delete(oldest);
     }
     this.textCache.set(page, text);
+    return text;
+  }
+
+  /** Canonical page string built directly from pdf.js text content (str + hasEOL). */
+  async canonicalPageText(page: number): Promise<string> {
+    const cached = this.canonicalCache.get(page);
+    if (cached !== undefined) return cached;
+    const proxy = await this.doc.getPage(page);
+    const content = (await proxy.getTextContent()) as {
+      items: Array<{ str?: string; hasEOL?: boolean }>;
+    };
+    const text = buildCanonicalPageText(content);
+    if (this.canonicalCache.size >= MAX_TEXT_CACHE_ENTRIES) {
+      const oldest = this.canonicalCache.keys().next().value;
+      if (oldest !== undefined) this.canonicalCache.delete(oldest);
+    }
+    this.canonicalCache.set(page, text);
     return text;
   }
 

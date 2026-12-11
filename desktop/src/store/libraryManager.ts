@@ -9,6 +9,7 @@ import { ManifestRepo } from "./repos";
 import { DocMetaRepo } from "./docMetaRepo";
 import { AnnotationsRepo, CollectionsRepo, PrefsRepo, ProgressRepo, ReadingLogRepo } from "./repos";
 import { PdfPrefsRepo } from "./pdfPrefs";
+import { PdfAnchorsRepo } from "./pdfAnchors";
 import { EpubPrefsRepo } from "./epubPrefs";
 import type {
   Collection,
@@ -38,6 +39,7 @@ export class LibraryManager {
   readonly prefs: PrefsRepo;
   /** Desktop-only PDF preferences, additive and schema-1 independent. */
   readonly pdfPrefs: PdfPrefsRepo;
+  readonly pdfAnchors: PdfAnchorsRepo;
   readonly epubPrefs: EpubPrefsRepo;
   readonly readingLog: ReadingLogRepo;
 
@@ -52,6 +54,7 @@ export class LibraryManager {
     this.collections = new CollectionsRepo(fs, root);
     this.prefs = new PrefsRepo(fs, root);
     this.pdfPrefs = new PdfPrefsRepo(fs, root, this.prefs);
+    this.pdfAnchors = new PdfAnchorsRepo(fs, root);
     this.epubPrefs = new EpubPrefsRepo(fs, root);
     this.readingLog = new ReadingLogRepo(fs, root);
   }
@@ -120,6 +123,8 @@ export class LibraryManager {
       // 2) index cache
       await this.fs.delete(L.indexText(this.root, docId));
       // 3) user files
+      const docAnnotations = await this.annotations.listForDoc(docId);
+      await this.pdfAnchors.removeMany(docAnnotations.map((a) => a.id));
       await this.annotations.removeAllForDoc(docId);
       await this.progress.removeForDoc(docId);
       await this.readingLog.removeDoc(docId);

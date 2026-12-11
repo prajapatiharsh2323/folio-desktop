@@ -3,6 +3,7 @@
 import type { ReadingPrefs } from "../model/types";
 import type { PdfReaderPrefs } from "../model/formatPrefs";
 import type { SnippetParts } from "../search/occurrences";
+import type { PdfHighlightAnchor } from "../pdf/highlight/anchor";
 
 export interface ReaderLocator {
   /** CFI string (epubcfi(...)) when the engine provides one, else chapter href */
@@ -58,6 +59,8 @@ export interface TextSelectionInfo {
   chapterId?: string | null;
   /** page-relative rect for anchoring the floating toolbar (CSS px, viewport coords) */
   rect: { top: number; left: number; bottom: number; right: number };
+  /** Desktop-only PDF anchor payload (saved to user/pdf-anchors.json, never schema-1). */
+  anchor?: PdfHighlightAnchor;
 }
 
 export interface DecorationSpec {
