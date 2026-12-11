@@ -38,6 +38,7 @@ const {
   triggerEvents: {
     onPagesInit: null as (() => void) | null,
     onPageChanging: null as ((page: number) => void) | null,
+    onTextLayerRendered: null as ((page: number) => void) | null,
     handle: null as Record<string, unknown> | null,
   },
 }));
@@ -64,9 +65,11 @@ vi.mock("../src/pdf/pdfjsAdapter", () => ({
   createPdfViewer: vi.fn(async (opts: {
     onPagesInit?: () => void;
     onPageChanging?: (p: number) => void;
+    onTextLayerRendered?: (p: number) => void;
   }) => {
     triggerEvents.onPagesInit = opts.onPagesInit ?? null;
     triggerEvents.onPageChanging = opts.onPageChanging ?? null;
+    triggerEvents.onTextLayerRendered = opts.onTextLayerRendered ?? null;
     let currentPage = 1;
     let scale = 1;
     let scaleVal = "page-width";
@@ -584,5 +587,84 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
       await engine.destroy();
       container.remove();
     }
+  });
+
+  it("normalizes copied text, supports Space/middle-button pan, and warns on image-only pages (P2-6)", async () => {
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    await engine.open(container);
+    const scrollEl = container.querySelector(".folio-pdf-scroll") as HTMLDivElement;
+
+    const pageEl = document.createElement("div");
+    pageEl.className = "page";
+    pageEl.dataset.pageNumber = "1";
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    const span = document.createElement("span");
+    span.textContent = "hy-\nphen";
+    textLayer.appendChild(span);
+    pageEl.appendChild(textLayer);
+    (container.querySelector(".pdfViewer") ?? container).appendChild(pageEl);
+    (triggerEvents.handle as { getPageElement: (p: number) => HTMLElement | null }).getPageElement =
+      (p) => (p === 1 ? pageEl : null);
+
+    // 1. Copy normalization
+    const setData = vi.fn();
+    const selSpy = vi.spyOn(document, "getSelection").mockReturnValue({
+      isCollapsed: false,
+      rangeCount: 1,
+      anchorNode: span.firstChild,
+      toString: () => "hy-\nphen\nwrap\n\nnext para",
+    } as unknown as Selection);
+    const copyEv = new Event("copy", { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(copyEv, "clipboardData", { value: { setData } });
+    document.dispatchEvent(copyEv);
+    expect(setData).toHaveBeenCalledWith("text/plain", "hyphen wrap\n\nnext para");
+    selSpy.mockRestore();
+
+    // 2. Middle-button pan without panMode
+    scrollEl.scrollLeft = 100;
+    scrollEl.scrollTop = 100;
+    scrollEl.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, button: 1, clientX: 200, clientY: 200 }),
+    );
+    scrollEl.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 160, clientY: 170 }),
+    );
+    scrollEl.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 1 }));
+    expect(scrollEl.scrollLeft).toBe(140);
+    expect(scrollEl.scrollTop).toBe(130);
+
+    // 3. Space + left-drag pan without panMode
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }));
+    scrollEl.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 200, clientY: 200 }),
+    );
+    scrollEl.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 180, clientY: 190 }),
+    );
+    scrollEl.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+    document.dispatchEvent(new KeyboardEvent("keyup", { key: " ", code: "Space", bubbles: true }));
+    expect(scrollEl.scrollLeft).toBe(160);
+    expect(scrollEl.scrollTop).toBe(140);
+
+    // 4. Page with no text notifies user when dragging to select
+    textLayer.textContent = "";
+    triggerEvents.onTextLayerRendered?.(1);
+    const notices: string[] = [];
+    (engine as unknown as { onNotice?: (cb: (m: string) => void) => () => void }).onNotice?.(
+      (m) => notices.push(m),
+    );
+    pageEl.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100, clientY: 100 }),
+    );
+    pageEl.dispatchEvent(
+      new MouseEvent("pointerup", { bubbles: true, button: 0, clientX: 140, clientY: 100 }),
+    );
+    expect(notices).toEqual(["This page has no selectable text."]);
+
+    await engine.destroy();
+    container.remove();
   });
 });

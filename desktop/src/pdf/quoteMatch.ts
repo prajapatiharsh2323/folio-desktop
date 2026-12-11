@@ -28,6 +28,23 @@ interface CompiledSpans {
   spanLengths: number[];
 }
 
+/** Normalize PDF text copied from a text layer: join wrapped lines and
+ *  remove line-end hyphens while keeping paragraph breaks. */
+export function normalizeCopiedPdfText(raw: string): string {
+  return raw
+    .replace(/\r\n?/g, "\n")
+    .split(/\n{2,}/)
+    .map((para) =>
+      para
+        .replace(/(\S)[-\u00ad][ \t]*\n[ \t]*/g, "$1")
+        .replace(/[ \t]*\n[ \t]*/g, " ")
+        .replace(/[ \t]{2,}/g, " ")
+        .trim(),
+    )
+    .filter((para) => para.length > 0)
+    .join("\n\n");
+}
+
 function normalizeNeedle(value: string): string {
   return value
     .replace(/(\S)[-\u00ad][ \t\r]*\n[ \t\r]*/g, "$1")

@@ -175,6 +175,8 @@ export interface ReaderEngine {
   applyDecorations(decorations: DecorationSpec[], group?: string): Promise<void>;
   /** Subscribe to annotation IDs that could not be located on their rendered PDF page. */
   onUnlocatedAnnotations?(cb: (ids: Set<string>) => void): () => void;
+  /** Subscribe to non-fatal reader notices emitted by the engine (e.g. unselectable page). */
+  onNotice?(cb: (message: string) => void): () => void;
   /** Search the whole book (streaming not modeled here; batch is fine for v1). */
   search(query: string): Promise<SearchHit[]>;
   /** Parsed table of contents, flattened with depth. */

@@ -84,6 +84,7 @@ interface UseReaderEngineOptions {
    * matched the decoration id).
    */
   onHighlightActivation: (activation: HighlightActivation) => boolean;
+  onNotice?: (message: string) => void;
   refreshAnnotations: (docId: string) => Promise<Annotation[]>;
   persistProgress: (snapshot: {
     location: string;
@@ -115,6 +116,7 @@ export function useReaderEngine({
   onInternalLinkMoved,
   onNoterefActivation,
   onHighlightActivation,
+  onNotice,
   refreshAnnotations,
   persistProgress,
 }: UseReaderEngineOptions) {
@@ -123,6 +125,8 @@ export function useReaderEngine({
   const seekingRef = useRef(false);
   const disposedRef = useRef(false);
   const lastPacePublishRef = useRef(0);
+  const onNoticeRef = useRef(onNotice);
+  onNoticeRef.current = onNotice;
 
   // The doc object is replaced on every progress write; the engine must not
   // rebuild then. The effect reads the freshest doc through this ref while its
@@ -326,6 +330,7 @@ export function useReaderEngine({
     const offDecorClick = engine.onDecorationClick?.((id, at) => {
       decorationClickRef?.current(id, at);
     });
+    const offNotice = engine.onNotice?.((msg) => onNoticeRef.current?.(msg));
 
     void (async () => {
       try {
@@ -378,6 +383,7 @@ export function useReaderEngine({
       offPointer();
       offCtxMenu();
       offDecorClick?.();
+      offNotice?.();
       setCapabilities(null);
       void writer.flush();
       void engine.destroy();

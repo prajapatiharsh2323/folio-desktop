@@ -363,6 +363,7 @@ export function ReaderScreen() {
     onInternalLinkMoved,
     onNoterefActivation,
     onHighlightActivation,
+    onNotice: showNavNotice,
     refreshAnnotations,
     persistProgress,
   });

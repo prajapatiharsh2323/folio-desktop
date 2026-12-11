@@ -21,7 +21,7 @@ import type { PdfReaderPrefs } from "../model/formatPrefs";
 import { resolveReaderTheme } from "./readerThemes";
 import { hrefForPage, pageFromHref } from "../pdf/pdfLayout";
 import { decodeLocation, MAX_DECORATION_ANCHOR_CHARS } from "./locatorCodec";
-import { bestQuoteOccurrence } from "../pdf/quoteMatch";
+import { bestQuoteOccurrence, normalizeCopiedPdfText } from "../pdf/quoteMatch";
 import {
   capturePageAnchorPart,
   quoteHash,
@@ -88,6 +88,9 @@ export class PdfEngine implements ReaderEngine {
   private highlightCbs = new Set<(activation: HighlightActivation) => boolean>();
   private unlocatedCbs = new Set<(ids: Set<string>) => void>();
   private unlocatedIds = new Set<string>();
+  private noticeCbs = new Set<(message: string) => void>();
+  private emptyTextPages = new Set<number>();
+  private spacePanHeld = false;
   private lastPointerEmit = 0;
   private lastWheelTurn = 0;
   private panMode = false;
@@ -237,6 +240,15 @@ export class PdfEngine implements ReaderEngine {
       },
       onTextLayerRendered: (pageNumber) => {
         if (this.destroyed) return;
+        const pageEl = this.viewerHandle?.getPageElement(pageNumber);
+        if (pageEl) {
+          const tl = pageEl.querySelector(".textLayer, .folio-pdf-textlayer");
+          if ((tl?.textContent ?? "").trim().length === 0) {
+            this.emptyTextPages.add(pageNumber);
+          } else {
+            this.emptyTextPages.delete(pageNumber);
+          }
+        }
         this.repaintPageDecorations(pageNumber);
         if (this.pendingAnchorScroll && this.pendingAnchorScroll.page === pageNumber) {
           const pending = this.pendingAnchorScroll;
@@ -275,18 +287,55 @@ export class PdfEngine implements ReaderEngine {
     const onPointerDown = (e: PointerEvent) => {
       this.emitPointerActivity();
       this.recordPointerDown(e);
-      if (e.button === 0 && !this.panMode) {
+      if (e.button === 0 && !this.panMode && !this.spacePanHeld) {
         this.pointerSelecting = true;
         this.emitSelection(null);
       }
     };
-    const onPointerRelease = () => {
+    const onPointerRelease = (e: PointerEvent) => {
       if (!this.pointerSelecting) return;
       this.pointerSelecting = false;
+      const down = this.pointerDownPos;
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) {
+        const sel = doc.getSelection?.();
+        if (!sel || sel.isCollapsed || !sel.toString().trim()) {
+          const pageEl = (e.target as HTMLElement | null)?.closest?.(
+            ".page[data-page-number]",
+          ) as HTMLElement | null;
+          const pageNum = pageEl ? Number(pageEl.dataset.pageNumber) : NaN;
+          if (Number.isFinite(pageNum) && this.emptyTextPages.has(pageNum)) {
+            this.noticeCbs.forEach((cb) => cb("This page has no selectable text."));
+          }
+        }
+      }
       this.scheduleSelection();
     };
-    const onKeyUp = () => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.code === "Space" || e.key === " ") && !e.repeat) {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        this.spacePanHeld = true;
+        this.scrollEl?.classList.add("folio-pdf--pan");
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space" || e.key === " ") {
+        this.spacePanHeld = false;
+        if (!this.panMode) this.scrollEl?.classList.remove("folio-pdf--pan");
+      }
       if (!this.pointerSelecting) this.scheduleSelection();
+    };
+    const onWindowBlur = () => {
+      this.spacePanHeld = false;
+      if (!this.panMode) this.scrollEl?.classList.remove("folio-pdf--pan");
     };
     const onScrollSelection = () => {
       if (this.lastSelectionKey !== null && !this.pointerSelecting) {
@@ -310,7 +359,9 @@ export class PdfEngine implements ReaderEngine {
     scroll.addEventListener("pointercancel", onPanUp);
     doc.addEventListener("pointerup", onPointerRelease);
     doc.addEventListener("pointercancel", onPointerRelease);
+    doc.addEventListener("keydown", onKeyDown);
     doc.addEventListener("keyup", onKeyUp);
+    doc.defaultView?.addEventListener("blur", onWindowBlur);
     viewerEl.addEventListener("click", onClick);
     viewerEl.addEventListener("contextmenu", onContextMenu);
     doc.addEventListener("selectionchange", onSelectionChange);
@@ -329,7 +380,9 @@ export class PdfEngine implements ReaderEngine {
       scroll.removeEventListener("pointerdown", onPointerDown);
       doc.removeEventListener("pointerup", onPointerRelease);
       doc.removeEventListener("pointercancel", onPointerRelease);
+      doc.removeEventListener("keydown", onKeyDown);
       doc.removeEventListener("keyup", onKeyUp);
+      doc.defaultView?.removeEventListener("blur", onWindowBlur);
       viewerEl.removeEventListener("click", onClick);
       viewerEl.removeEventListener("contextmenu", onContextMenu);
       doc.removeEventListener("selectionchange", onSelectionChange);
@@ -351,7 +404,9 @@ export class PdfEngine implements ReaderEngine {
   }
 
   private onPanDown(e: PointerEvent): void {
-    if (!this.panMode || !this.scrollEl || e.button !== 0) return;
+    const middleButton = e.button === 1;
+    const primaryPan = e.button === 0 && (this.panMode || this.spacePanHeld);
+    if (!this.scrollEl || (!middleButton && !primaryPan)) return;
     e.preventDefault();
     this.panStart = {
       x: e.clientX,
@@ -531,7 +586,7 @@ export class PdfEngine implements ReaderEngine {
       return;
     }
     const rawQuote = sel.toString();
-    const quote = rawQuote.replace(/\s+/g, " ").trim();
+    const quote = normalizeCopiedPdfText(rawQuote).replace(/\s+/g, " ").trim();
     if (!quote) {
       this.emitSelection(null);
       return;
@@ -643,18 +698,24 @@ export class PdfEngine implements ReaderEngine {
   }
 
   /** D2: block native copy of a no-copy document (Copy button and
-   *  Share-as-image are gated separately at the UI level). */
+   *  Share-as-image are gated separately at the UI level); otherwise normalize
+   *  wrapped lines and line-end hyphens while preserving paragraphs. */
   private handleCopyEvent(e: ClipboardEvent): void {
-    if (!this.capabilities?.noCopy) return;
     const sel = this.container?.ownerDocument.getSelection?.();
     if (!sel || sel.isCollapsed) return;
     const anchor =
       sel.anchorNode?.nodeType === 1
         ? (sel.anchorNode as HTMLElement)
         : sel.anchorNode?.parentElement;
-    if (anchor?.closest?.(".pdfViewer, .folio-pdf-content")) {
+    if (!anchor?.closest?.(".pdfViewer, .folio-pdf-content")) return;
+    if (this.capabilities?.noCopy) {
       e.preventDefault();
       e.clipboardData?.setData("text/plain", "");
+      return;
+    }
+    if (e.clipboardData) {
+      e.preventDefault();
+      e.clipboardData.setData("text/plain", normalizeCopiedPdfText(sel.toString()));
     }
   }
 
@@ -720,6 +781,11 @@ export class PdfEngine implements ReaderEngine {
     this.unlocatedCbs.add(cb);
     cb(new Set(this.unlocatedIds));
     return () => this.unlocatedCbs.delete(cb);
+  }
+
+  onNotice(cb: (message: string) => void): () => void {
+    this.noticeCbs.add(cb);
+    return () => this.noticeCbs.delete(cb);
   }
 
   private emitUnlocated(): void {
