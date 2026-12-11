@@ -47,6 +47,55 @@
   pointer-events: none;
 }
 
+.folio-pdf-note-marker {
+  position: absolute;
+  z-index: 4;
+  pointer-events: auto;
+  transform: translateX(calc(-100% - 4px));
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  background: var(--folio-note-color, #ffee7a);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+
+.folio-pdf-note-marker::before {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 2px;
+  margin: 4px auto 2px;
+  background: rgba(0, 0, 0, 0.55);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55);
+}
+
+.folio-pdf-note-marker:focus-visible {
+  outline: 2px solid var(--folio-accent, #2563eb);
+  outline-offset: 2px;
+}
+
+.folio-pdf-note-marker[data-preview]:hover::after,
+.folio-pdf-note-marker[data-preview]:focus-visible::after {
+  content: attr(data-preview);
+  position: absolute;
+  top: 0;
+  left: calc(100% + 6px);
+  max-width: 240px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--folio-surface, #1f242c);
+  color: var(--folio-text, #f5f5f5);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: normal;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  z-index: 10;
+}
+
 /* ---- Page thumbnail strip ------------------------------------------------ */
 .folio-pdf-thumbnails {
   position: absolute;

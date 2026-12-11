@@ -41,5 +41,8 @@ export function decorationsFor(
         ? pdfHighlightCss(a.color, pdfPresentation)
         : highlightCss(a.color, theme),
       ...(anchors?.[a.id] ? { anchor: anchors[a.id] } : {}),
+      ...(includeNotes && (a.kind === "note" || Boolean(a.note))
+        ? { kind: a.kind === "note" ? ("note" as const) : ("highlight" as const), note: a.note }
+        : {}),
     }));
 }

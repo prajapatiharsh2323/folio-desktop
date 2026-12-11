@@ -50,6 +50,8 @@ interface PageDecoration {
   context: { prefix: string; suffix: string };
   /** optional desktop-only sidecar anchor */
   anchor?: PdfHighlightAnchor;
+  kind?: "highlight" | "note";
+  note?: string | null;
   /** page-relative rects (0..1) of the painted highlight, for hit-testing */
   rects: { left: number; top: number; right: number; bottom: number }[];
 }
@@ -653,6 +655,8 @@ export class PdfEngine implements ReaderEngine {
             suffix: loc?.anchor?.suffix ?? "",
           },
           ...(spec.anchor ? { anchor: spec.anchor } : {}),
+          ...(spec.kind ? { kind: spec.kind } : {}),
+          ...(spec.note !== undefined ? { note: spec.note } : {}),
           rects: [],
         });
         byPage.set(page, list);
@@ -834,6 +838,35 @@ export class PdfEngine implements ReaderEngine {
           range.detach?.();
           if (merged.length > 0) painted = true;
         }
+      }
+
+      if (entry.rects.length > 0 && (entry.kind === "note" || Boolean(entry.note))) {
+        const first = entry.rects[0];
+        const marker = doc.createElement("button");
+        marker.type = "button";
+        marker.className = "folio-pdf-note-marker";
+        marker.style.top = `${Number((first.top * 100).toFixed(4))}%`;
+        marker.style.left = `${Number((Math.max(0.025, first.left) * 100).toFixed(4))}%`;
+        marker.style.setProperty("--folio-note-color", entry.color);
+        const preview = (entry.note ?? "").trim();
+        marker.title = preview || "Note";
+        marker.setAttribute("aria-label", preview ? `Note: ${preview}` : "View note");
+        if (preview) {
+          marker.dataset.preview = preview.length > 140 ? `${preview.slice(0, 137)}...` : preview;
+        }
+        marker.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const btnRect = marker.getBoundingClientRect();
+          const containerRect = this.container?.getBoundingClientRect();
+          const x = containerRect
+            ? btnRect.left + btnRect.width / 2 - containerRect.left
+            : btnRect.left + btnRect.width / 2;
+          const y = containerRect
+            ? btnRect.bottom - containerRect.top
+            : btnRect.bottom;
+          this.highlightCbs.forEach((cb) => cb({ id: entry.id, group: entry.group, x, y }));
+        });
+        decorEl.appendChild(marker);
       }
 
       if (entry.group === "highlights") {

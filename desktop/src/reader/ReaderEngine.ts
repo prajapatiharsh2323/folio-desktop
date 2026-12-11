@@ -72,6 +72,9 @@ export interface DecorationSpec {
   group?: string;
   /** Desktop-only PDF anchor payload from user/pdf-anchors.json (optional). */
   anchor?: PdfHighlightAnchor;
+  /** Annotation kind and note text (used for PDF on-page note markers). */
+  kind?: "highlight" | "note";
+  note?: string | null;
 }
 
 /** Text-quote anchor for landing exactly on a search match (04 §8). */

@@ -445,4 +445,82 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
       container.remove();
     }
   });
+
+  it("renders a focusable note marker beside the first line with preview and popover on click (P2-4)", async () => {
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS);
+    const container = document.createElement("div");
+    container.getBoundingClientRect = () =>
+      ({ left: 20, top: 10, width: 800, height: 600, right: 820, bottom: 610 }) as DOMRect;
+    document.body.appendChild(container);
+    await engine.open(container);
+
+    const pageEl = document.createElement("div");
+    pageEl.className = "page";
+    pageEl.dataset.pageNumber = "1";
+    pageEl.getBoundingClientRect = () =>
+      ({ left: 120, top: 110, width: 400, height: 500, right: 520, bottom: 610 }) as DOMRect;
+    const textLayer = document.createElement("div");
+    textLayer.className = "textLayer";
+    const span = document.createElement("span");
+    span.textContent = "important theorem";
+    textLayer.appendChild(span);
+    pageEl.appendChild(textLayer);
+    const viewerEl = container.querySelector(".pdfViewer") ?? container;
+    viewerEl.appendChild(pageEl);
+    (triggerEvents.handle as { getPageElement: (p: number) => HTMLElement | null }).getPageElement =
+      (p) => (p === 1 ? pageEl : null);
+
+    const activated: { id: string; group: string; x: number; y: number }[] = [];
+    engine.onHighlightActivated((act) => {
+      activated.push(act);
+      return true;
+    });
+
+    const origCreateRange = document.createRange.bind(document);
+    const spy = vi.spyOn(document, "createRange").mockImplementation(() => {
+      const r = origCreateRange();
+      r.getClientRects = () =>
+        [{ left: 180, top: 210, width: 120, height: 20, right: 300, bottom: 230 }] as unknown as DOMRectList;
+      return r;
+    });
+
+    try {
+      await engine.applyDecorations([
+        {
+          id: "note-p2-4",
+          locator: "page-1?q=important%20theorem",
+          style: "highlight",
+          color: "#ffee7a",
+          kind: "note",
+          note: "Check this proof",
+        },
+      ]);
+      const decorEl = pageEl.querySelector(".folio-pdf-decorations") as HTMLElement;
+      decorEl.getBoundingClientRect = () =>
+        ({ left: 120, top: 110, width: 400, height: 500, right: 520, bottom: 610 }) as DOMRect;
+      await engine.applyDecorations([
+        {
+          id: "note-p2-4",
+          locator: "page-1?q=important%20theorem",
+          style: "highlight",
+          color: "#ffee7a",
+          kind: "note",
+          note: "Check this proof",
+        },
+      ]);
+
+      const marker = pageEl.querySelector("button.folio-pdf-note-marker") as HTMLButtonElement | null;
+      expect(marker).not.toBeNull();
+      expect(marker!.tabIndex).toBe(0);
+      expect(marker!.title).toContain("Check this proof");
+      marker!.getBoundingClientRect = () =>
+        ({ left: 162, top: 210, width: 16, height: 16, right: 178, bottom: 226 }) as DOMRect;
+      marker!.click();
+      expect(activated).toEqual([{ id: "note-p2-4", group: "highlights", x: 150, y: 216 }]);
+    } finally {
+      spy.mockRestore();
+      await engine.destroy();
+      container.remove();
+    }
+  });
 });
