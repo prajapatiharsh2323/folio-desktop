@@ -166,9 +166,8 @@
 .folio-pdf[data-pdf-presentation="dim"] .pdfViewer .page .canvasWrapper {
   filter: brightness(0.72);
 }
-.folio-pdf[data-pdf-presentation="night"] .pdfViewer .page .canvasWrapper {
-  filter: invert(1) hue-rotate(180deg);
-}
+/* Night mode uses pdf.js `pageColors` (see pdfEngine.ts) instead of CSS
+   invert() so embedded raster images stay natural rather than negative. */
 .folio-pdf[data-pdf-presentation="night"] .folio-pdf-highlight {
   mix-blend-mode: screen;
 }

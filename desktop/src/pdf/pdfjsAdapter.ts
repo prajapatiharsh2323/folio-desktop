@@ -183,6 +183,7 @@ export interface PdfViewerHandle {
   previousPage(): boolean;
   scrollPageIntoView(pageNumber: number): void;
   getPageElement(pageNumber: number): HTMLElement | null;
+  setPageColors?(colors: { background: string; foreground: string } | null): void;
   clearSelection(): void;
   update(): void;
   destroy(): void;
@@ -199,6 +200,7 @@ export interface CreatePdfViewerOptions {
   onPageRendered?: (pageNumber: number, pageDiv: HTMLElement) => void;
   onTextLayerRendered?: (pageNumber: number, textLayerDiv: HTMLElement) => void;
   onScaleChanging?: (scale: number, presetValue?: string) => void;
+  pageColors?: { background: string; foreground: string } | null;
 }
 
 type PdfViewerModule = typeof import("pdfjs-dist/web/pdf_viewer.mjs");
@@ -277,6 +279,7 @@ export async function createPdfViewer(
     imageResourcesPath: pdfAssetUrls.images,
     enablePermissions: false,
     enableDetailCanvas: true,
+    ...(options.pageColors ? { pageColors: options.pageColors } : {}),
   });
   linkService.setViewer(viewer);
 
@@ -380,6 +383,10 @@ export async function createPdfViewer(
     getPageElement(pageNumber: number) {
       const pv = viewer.getPageView(pageNumber - 1) as { div?: HTMLElement } | undefined;
       return pv?.div ?? null;
+    },
+    setPageColors(colors: { background: string; foreground: string } | null) {
+      viewer.pageColors = colors;
+      viewer.refresh();
     },
     clearSelection() {
       viewer.clearSelection();

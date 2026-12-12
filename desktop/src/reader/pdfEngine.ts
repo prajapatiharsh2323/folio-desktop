@@ -45,6 +45,9 @@ const SCROLL_STEP_PX = 48;
 const MAX_SEARCH_HITS = 200;
 /** One wheel/trackpad gesture advances at most one spread row in paginated mode. */
 const WHEEL_TURN_COOLDOWN_MS = 260;
+/** Night-mode palette passed to pdf.js `pageColors` so vector text/fills
+ *  recolor cleanly while embedded raster images stay natural (P4-5). */
+const NIGHT_PAGE_COLORS = { background: "#14161a", foreground: "#e4e7ec" } as const;
 
 interface PageDecoration {
   id: string;
@@ -108,6 +111,7 @@ export class PdfEngine implements ReaderEngine {
   private zoomMode: PdfZoomPref = "fit-width";
   private coverFirst = false;
   private rotation: 0 | 90 | 180 | 270 = 0;
+  private presentation: PdfReaderPrefs["presentation"] = "original";
   private pageSpacing = 16;
   private initialPdfPrefs: PdfReaderPrefs | null = null;
   private pendingInitialOffset: { page: number; offset: number } | null = null;
@@ -146,6 +150,7 @@ export class PdfEngine implements ReaderEngine {
     if (initialPdfPrefs) {
       this.zoomMode = initialPdfPrefs.zoom;
       this.rotation = initialPdfPrefs.rotation;
+      this.presentation = initialPdfPrefs.presentation;
       this.coverFirst = initialPdfPrefs.coverFirst;
       this.pageSpacing = initialPdfPrefs.pageSpacing;
     }
@@ -259,6 +264,7 @@ export class PdfEngine implements ReaderEngine {
       container: scroll,
       viewer: viewerEl,
       doc: opened.doc,
+      pageColors: this.presentation === "night" ? { ...NIGHT_PAGE_COLORS } : null,
       onPagesInit: () => {
         resolvePagesInit();
       },
@@ -1478,6 +1484,12 @@ export class PdfEngine implements ReaderEngine {
     this.rotation = prefs.rotation;
     this.coverFirst = prefs.coverFirst;
     this.pageSpacing = prefs.pageSpacing;
+    if (prefs.presentation !== this.presentation) {
+      this.presentation = prefs.presentation;
+      this.viewerHandle?.setPageColors?.(
+        prefs.presentation === "night" ? { ...NIGHT_PAGE_COLORS } : null,
+      );
+    }
     if (prefs.zoom !== this.zoomMode) {
       this.zoomMode = this.applyScaleValue(prefs.zoom);
     }

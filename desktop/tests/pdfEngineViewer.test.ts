@@ -880,4 +880,28 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     await engine.destroy();
     container.remove();
   });
+
+  it("uses pdf.js pageColors for night presentation to keep images natural (P4-5)", async () => {
+    const adapter = await import("../src/pdf/pdfjsAdapter");
+    const setPageColors = vi.fn();
+    const prefs = { ...DEFAULT_PDF_READER_PREFS, presentation: "night" as const };
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS, null, prefs);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    await engine.open(container);
+
+    const lastCall = vi.mocked(adapter.createPdfViewer).mock.calls.at(-1)?.[0] as {
+      pageColors?: { background: string; foreground: string } | null;
+    };
+    expect(lastCall?.pageColors).toEqual({ background: "#14161a", foreground: "#e4e7ec" });
+
+    (triggerEvents.handle as { setPageColors?: (c: unknown) => void }).setPageColors = setPageColors;
+    await engine.applyPdfPrefs({ ...prefs, presentation: "original" });
+    expect(setPageColors).toHaveBeenCalledWith(null);
+    await engine.applyPdfPrefs({ ...prefs, presentation: "night" });
+    expect(setPageColors).toHaveBeenCalledWith({ background: "#14161a", foreground: "#e4e7ec" });
+
+    await engine.destroy();
+    container.remove();
+  });
 });
