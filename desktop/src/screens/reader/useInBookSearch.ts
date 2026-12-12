@@ -111,6 +111,7 @@ export function useInBookSearch({
     setInbookSearching(true);
     setInbookError(null);
     const token = ++inbookSearchSeqRef.current;
+    const ac = new AbortController();
     inbookTimerRef.current = setTimeout(async () => {
       const engine = engineRef.current;
       if (!engine || inbookQuery.trim().length < 2) {
@@ -119,7 +120,14 @@ export function useInBookSearch({
         return;
       }
       try {
-        const hits = await engine.search(inbookQuery);
+        const hits = await engine.search(inbookQuery, {
+          signal: ac.signal,
+          onProgress: (partial) => {
+            if (token === inbookSearchSeqRef.current) {
+              setInbookResults(partial);
+            }
+          },
+        });
         if (token === inbookSearchSeqRef.current) {
           setInbookResults(hits);
           activeIndexRef.current = -1;
@@ -138,6 +146,7 @@ export function useInBookSearch({
       }
     }, 250);
     return () => {
+      ac.abort();
       if (inbookTimerRef.current) clearTimeout(inbookTimerRef.current);
     };
   }, [inbookQuery, open, engineRef, paintActive]);

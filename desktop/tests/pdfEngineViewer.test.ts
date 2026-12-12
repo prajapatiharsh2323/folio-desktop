@@ -746,4 +746,67 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     await engine.destroy();
     container.remove();
   });
+
+  it("supports cancellable incremental search with progress callbacks (P4-2)", async () => {
+    const adapter = await import("../src/pdf/pdfjsAdapter");
+    let releasePage2!: () => void;
+    const page2Gate = new Promise<void>((r) => {
+      releasePage2 = r;
+    });
+    const getTextContent = vi.fn(async (pageNum: number) => {
+      if (pageNum === 1) return { items: [{ str: "alpha target one", hasEOL: false }] };
+      if (pageNum === 2) {
+        await page2Gate;
+        return { items: [{ str: "beta target two", hasEOL: false }] };
+      }
+      return { items: [{ str: "gamma second query", hasEOL: false }] };
+    });
+    vi.mocked(adapter.openPdf).mockResolvedValueOnce({
+      doc: {
+        numPages: 3,
+        getPermissions: async () => null,
+        getOutline: async () => null,
+        getPageLabels: async () => null,
+        getPage: async (n: number) => ({
+          getViewport: () => ({ width: 612, height: 792 }),
+          getTextContent: () => getTextContent(n),
+        }),
+      } as never,
+      destroy: mockDestroyDoc,
+    });
+
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    await engine.open(container);
+
+    const progressSnapshots: number[] = [];
+    const search1 = (
+      engine as unknown as {
+        search: (
+          q: string,
+          opts?: { onProgress?: (hits: unknown[], scanned: number, total: number) => void },
+        ) => Promise<unknown[]>;
+      }
+    ).search("target", {
+      onProgress: (hits) => {
+        progressSnapshots.push(hits.length);
+      },
+    });
+
+    // Wait a tick for page 1 to be scanned while page 2 is still blocked
+    await new Promise((r) => setTimeout(r, 20));
+    expect(progressSnapshots.some((len) => len >= 1)).toBe(true);
+
+    // Starting a new query cancels the first one
+    const search2 = engine.search("second");
+    releasePage2();
+    const [res1, res2] = await Promise.all([search1, search2]);
+    // search1 was aborted before scanning page 3
+    expect(res1).toHaveLength(1);
+    expect(res2).toHaveLength(1);
+
+    await engine.destroy();
+    container.remove();
+  });
 });

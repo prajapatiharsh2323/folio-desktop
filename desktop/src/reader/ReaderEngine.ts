@@ -84,6 +84,11 @@ export interface SearchAnchor {
   suffix: string;
 }
 
+export interface SearchOptions {
+  signal?: AbortSignal;
+  onProgress?: (hits: SearchHit[], scannedPages: number, totalPages: number) => void;
+}
+
 export interface SearchHit {
   chapterTitle: string;
   /** L9: structured snippet — the panel renders `<mark>` React nodes. */
@@ -177,8 +182,8 @@ export interface ReaderEngine {
   onUnlocatedAnnotations?(cb: (ids: Set<string>) => void): () => void;
   /** Subscribe to non-fatal reader notices emitted by the engine (e.g. unselectable page). */
   onNotice?(cb: (message: string) => void): () => void;
-  /** Search the whole book (streaming not modeled here; batch is fine for v1). */
-  search(query: string): Promise<SearchHit[]>;
+  /** Search the whole book (supports optional cancellation & incremental progress). */
+  search(query: string, options?: SearchOptions): Promise<SearchHit[]>;
   /** Parsed table of contents, flattened with depth. */
   toc(): TocEntry[];
   /** Emitted when a deferred table of contents finishes loading after first paint. */

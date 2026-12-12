@@ -13,6 +13,7 @@ import type {
   ReaderLocator,
   ReaderOpenTarget,
   SearchHit,
+  SearchOptions,
   TextSelectionInfo,
   TocEntry,
 } from "./ReaderEngine";
@@ -33,7 +34,7 @@ import {
   type PdfAnchorPart,
   type PdfHighlightAnchor,
 } from "../pdf/highlight/anchor";
-import { findPdfSearchHits, type PdfSearchPage } from "../pdf/pdfSearch";
+import { findPdfSearchHits } from "../pdf/pdfSearch";
 import { noCopyFromPermissions } from "../pdf/permissions";
 import type { PDFDocumentProxy, PdfViewerHandle } from "../pdf/pdfjsAdapter";
 
@@ -95,6 +96,7 @@ export class PdfEngine implements ReaderEngine {
   private noticeCbs = new Set<(message: string) => void>();
   private zoomCbs = new Set<(zoom: PdfZoomPref) => void>();
   private tocCbs = new Set<(entries: TocEntry[]) => void>();
+  private searchAbort: AbortController | null = null;
   private emptyTextPages = new Set<number>();
   private spacePanHeld = false;
   private lastPointerEmit = 0;
@@ -1022,29 +1024,54 @@ export class PdfEngine implements ReaderEngine {
 
   // ---- in-book search (§7.6) ---------------------------------------------------
 
-  async search(query: string): Promise<SearchHit[]> {
+  async search(query: string, options?: SearchOptions): Promise<SearchHit[]> {
     const session = this.session;
     if (!session || !query.trim()) return [];
-    const pages: PdfSearchPage[] = [];
+    this.searchAbort?.abort();
+    const ac = new AbortController();
+    this.searchAbort = ac;
+    if (options?.signal) {
+      if (options.signal.aborted) ac.abort();
+      else options.signal.addEventListener("abort", () => ac.abort(), { once: true });
+    }
+    const out: SearchHit[] = [];
     for (let p = 1; p <= session.pageCount; p++) {
+      if (ac.signal.aborted || this.destroyed || out.length >= MAX_SEARCH_HITS) break;
       let text = "";
       try {
         text = await session.pageText(p);
       } catch {
         /* unreadable page text just yields no hits */
       }
-      pages.push({
-        page: p,
-        text,
-        title: session.sectionTitleFor(p) ?? session.pageLabel(p),
-      });
+      if (ac.signal.aborted || this.destroyed) break;
+      const remaining = MAX_SEARCH_HITS - out.length;
+      const pageHits = findPdfSearchHits(
+        [
+          {
+            page: p,
+            text,
+            title: session.sectionTitleFor(p) ?? session.pageLabel(p),
+          },
+        ],
+        query,
+        remaining,
+      );
+      if (pageHits.length > 0) {
+        for (const hit of pageHits) {
+          out.push({
+            chapterTitle: hit.chapterTitle,
+            snippet: hit.snippet,
+            locator: hit.locator,
+            anchor: hit.anchor,
+          });
+        }
+        options?.onProgress?.([...out], p, session.pageCount);
+      } else if (p % 15 === 0 || p === session.pageCount) {
+        options?.onProgress?.([...out], p, session.pageCount);
+      }
     }
-    return findPdfSearchHits(pages, query, MAX_SEARCH_HITS).map((hit) => ({
-      chapterTitle: hit.chapterTitle,
-      snippet: hit.snippet,
-      locator: hit.locator,
-      anchor: hit.anchor,
-    }));
+    if (this.searchAbort === ac) this.searchAbort = null;
+    return out;
   }
 
   async goAnchored(quote: string, prefix: string, suffix: string): Promise<boolean> {
@@ -1393,6 +1420,8 @@ export class PdfEngine implements ReaderEngine {
   async destroy(): Promise<void> {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.searchAbort?.abort();
+    this.searchAbort = null;
     this.cleanupDom?.();
     this.cleanupDom = null;
     this.viewerHandle?.destroy();
