@@ -1378,8 +1378,12 @@ export class PdfEngine implements ReaderEngine {
     if (!doc || page < 1 || page > (this.session?.pageCount ?? 0)) return null;
     try {
       const proxy = await doc.getPage(page);
-      const base = proxy.getViewport({ scale: 1 });
-      const viewport = proxy.getViewport({ scale: Math.max(0.05, maxWidth / base.width) });
+      const totalRot = ((proxy.rotate ?? 0) + this.rotation) % 360;
+      const base = proxy.getViewport({ scale: 1, rotation: totalRot });
+      const viewport = proxy.getViewport({
+        scale: Math.max(0.05, maxWidth / base.width),
+        rotation: totalRot,
+      });
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(viewport.width));
       canvas.height = Math.max(1, Math.round(viewport.height));

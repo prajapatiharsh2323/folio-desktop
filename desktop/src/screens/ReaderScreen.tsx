@@ -1217,6 +1217,7 @@ export function ReaderScreen() {
           open={true}
           page={pageInfo.page}
           pageCount={pageInfo.pageCount}
+          rotation={pdfPrefs.rotation}
           onSelect={handleGoPage}
           renderThumbnail={handleRenderThumbnail}
         />
