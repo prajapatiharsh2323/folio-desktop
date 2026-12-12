@@ -38,6 +38,7 @@ const {
   triggerEvents: {
     onPagesInit: null as (() => void) | null,
     onPageChanging: null as ((page: number) => void) | null,
+    onPageRendered: null as ((page: number) => void) | null,
     onTextLayerRendered: null as ((page: number) => void) | null,
     handle: null as Record<string, unknown> | null,
   },
@@ -65,10 +66,12 @@ vi.mock("../src/pdf/pdfjsAdapter", () => ({
   createPdfViewer: vi.fn(async (opts: {
     onPagesInit?: () => void;
     onPageChanging?: (p: number) => void;
+    onPageRendered?: (p: number) => void;
     onTextLayerRendered?: (p: number) => void;
   }) => {
     triggerEvents.onPagesInit = opts.onPagesInit ?? null;
     triggerEvents.onPageChanging = opts.onPageChanging ?? null;
+    triggerEvents.onPageRendered = opts.onPageRendered ?? null;
     triggerEvents.onTextLayerRendered = opts.onTextLayerRendered ?? null;
     let currentPage = 1;
     let scale = 1;
@@ -805,6 +808,74 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     // search1 was aborted before scanning page 3
     expect(res1).toHaveLength(1);
     expect(res2).toHaveLength(1);
+
+    await engine.destroy();
+    container.remove();
+  });
+
+  it("restores intra-page offset on open and supports fit-text zoom trimming margins (P4-4)", async () => {
+    const adapter = await import("../src/pdf/pdfjsAdapter");
+    vi.mocked(adapter.openPdf).mockResolvedValueOnce({
+      doc: {
+        numPages: 3,
+        getPermissions: async () => null,
+        getOutline: async () => null,
+        getPageLabels: async () => null,
+        getPage: async () => ({
+          getViewport: ({ scale = 1 }: { scale?: number }) => ({
+            width: 600 * scale,
+            height: 800 * scale,
+            convertToViewportPoint: (x: number, y: number) => [x * scale, (800 - y) * scale],
+          }),
+          getTextContent: async () => ({
+            // Text sits between x=150 and x=450 (width=300 out of 600 => 50% of page!)
+            items: [
+              { str: "Narrow column", transform: [1, 0, 0, 1, 150, 700], width: 300, height: 12 },
+            ],
+          }),
+        }),
+      } as never,
+      destroy: mockDestroyDoc,
+    });
+
+    const engine = new PdfEngine(
+      new Uint8Array([1, 2, 3]),
+      BASE_PREFS,
+      { location: "page-2" },
+      null,
+      0.5,
+    );
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    await engine.open(container);
+    const scrollEl = container.querySelector(".folio-pdf-scroll") as HTMLDivElement;
+    Object.defineProperty(scrollEl, "clientWidth", { value: 624, configurable: true });
+
+    const page2El = document.createElement("div");
+    page2El.className = "page";
+    page2El.dataset.pageNumber = "2";
+    Object.defineProperty(page2El, "offsetTop", { value: 1000, configurable: true });
+    Object.defineProperty(page2El, "offsetHeight", { value: 800, configurable: true });
+    (triggerEvents.handle as { getPageElement: (p: number) => HTMLElement | null }).getPageElement =
+      (p) => (p === 2 ? page2El : null);
+    (triggerEvents.handle as { currentPageNumber: number }).currentPageNumber = 2;
+
+    // Trigger page 2 rendered -> restores 0.5 offset => 1000 + 0.5 * 800 = 1400
+    (triggerEvents as unknown as { onPageRendered?: (p: number) => void }).onPageRendered?.(2);
+    expect(scrollEl.scrollTop).toBe(1400);
+    expect(
+      (
+        engine as unknown as { getIntraPagePosition?: () => { page: number; offset: number } | null }
+      ).getIntraPagePosition?.(),
+    ).toEqual({ page: 2, offset: 0.5 });
+
+    // fit-text zoom: container width 624 - 24 = 600, text width = 300 => scale = 2.0
+    await (engine as unknown as { setZoom: (z: unknown) => Promise<void> }).setZoom("fit-text");
+    expect(engine.getZoom()).toBe("fit-text");
+    expect(Number((triggerEvents.handle as { currentScaleValue: string }).currentScaleValue)).toBeCloseTo(
+      2,
+      1,
+    );
 
     await engine.destroy();
     container.remove();

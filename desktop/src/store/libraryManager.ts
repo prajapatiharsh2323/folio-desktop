@@ -10,6 +10,7 @@ import { DocMetaRepo } from "./docMetaRepo";
 import { AnnotationsRepo, CollectionsRepo, PrefsRepo, ProgressRepo, ReadingLogRepo } from "./repos";
 import { PdfPrefsRepo } from "./pdfPrefs";
 import { PdfAnchorsRepo } from "./pdfAnchors";
+import { PdfPositionsRepo } from "./pdfPositions";
 import { EpubPrefsRepo } from "./epubPrefs";
 import type {
   Collection,
@@ -40,6 +41,7 @@ export class LibraryManager {
   /** Desktop-only PDF preferences, additive and schema-1 independent. */
   readonly pdfPrefs: PdfPrefsRepo;
   readonly pdfAnchors: PdfAnchorsRepo;
+  readonly pdfPositions: PdfPositionsRepo;
   readonly epubPrefs: EpubPrefsRepo;
   readonly readingLog: ReadingLogRepo;
 
@@ -55,6 +57,7 @@ export class LibraryManager {
     this.prefs = new PrefsRepo(fs, root);
     this.pdfPrefs = new PdfPrefsRepo(fs, root, this.prefs);
     this.pdfAnchors = new PdfAnchorsRepo(fs, root);
+    this.pdfPositions = new PdfPositionsRepo(fs, root);
     this.epubPrefs = new EpubPrefsRepo(fs, root);
     this.readingLog = new ReadingLogRepo(fs, root);
   }
@@ -141,6 +144,7 @@ export class LibraryManager {
       // per-doc settings override removal (both schema-1 and additive PDF)
       await this.prefs.removeDocOverride(docId);
       await this.pdfPrefs.removeDocOverride(docId);
+      await this.pdfPositions.remove(docId);
       await this.epubPrefs.removeDocOverride(docId);
       // 4) manifest last
       if (manifest) {

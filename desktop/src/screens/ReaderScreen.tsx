@@ -182,6 +182,7 @@ export function ReaderScreen() {
   const [pdfPrefs, setPdfPrefs] = useState<PdfReaderPrefs | null>(null);
   const pdfPrefsRef = useRef<PdfReaderPrefs | null>(null);
   pdfPrefsRef.current = pdfPrefs;
+  const initialPageOffsetRef = useRef<number | null>(null);
   const theme = resolveReaderTheme(isPdf && pdfPrefs ? pdfPrefs.theme : prefs.theme, systemDark);
   const epubPrefsRef = useRef<EpubPrefs | null>(null);
   const activePrefs = doc ? prefs : DEFAULT_READING_PREFS;
@@ -366,6 +367,7 @@ export function ReaderScreen() {
     onHighlightActivation,
     onNotice: showNavNotice,
     pdfPrefsReady: !isPdf || pdfPrefs !== null,
+    initialPageOffsetRef,
     onZoomChange: (nextZoom) => {
       setPdfZoom(nextZoom === "actual" ? 1 : nextZoom);
       setPdfPrefs((curr) => {
@@ -408,7 +410,7 @@ export function ReaderScreen() {
   // PDF zoom lives in the engine (session state), but the appearance panel
   // needs a reactive value to display. Zoom only changes through the panel's
   // callbacks, so a mirror here stays honest (PDF plan §8.4).
-  const [pdfZoom, setPdfZoom] = useState<"fit-width" | "fit-page" | number>("fit-width");
+  const [pdfZoom, setPdfZoom] = useState<"fit-width" | "fit-page" | "fit-text" | number>("fit-width");
   useEffect(() => {
     // New document: the engine always starts at its default zoom.
     setPdfZoom("fit-width");
@@ -420,11 +422,16 @@ export function ReaderScreen() {
     const next = engineInstance.getZoom?.();
     if (next === "actual") {
       setPdfZoom(1);
-    } else if (typeof next === "number" || next === "fit-width" || next === "fit-page") {
+    } else if (
+      typeof next === "number" ||
+      next === "fit-width" ||
+      next === "fit-page" ||
+      next === "fit-text"
+    ) {
       setPdfZoom(next);
     }
   }, []);
-  const handleZoomMode = useCallback(async (mode: "fit-width" | "fit-page") => {
+  const handleZoomMode = useCallback(async (mode: "fit-width" | "fit-page" | "fit-text") => {
     const engineInstance = engineRef.current;
     if (!engineInstance?.setZoom) return;
     await engineInstance.setZoom(mode);
@@ -441,12 +448,17 @@ export function ReaderScreen() {
     if (!docIdForPrefs || docFormatForPrefs !== "pdf") {
       setPdfPrefs(null);
       savedPdfPrefsRef.current = null;
+      initialPageOffsetRef.current = null;
       return;
     }
-    void getLibraryManager()
-      .pdfPrefs.resolved(docIdForPrefs)
-      .then((next) => {
+    const lm = getLibraryManager();
+    void Promise.all([
+      lm.pdfPrefs.resolved(docIdForPrefs),
+      lm.pdfPositions?.get?.(docIdForPrefs).catch(() => null) ?? Promise.resolve(null),
+    ])
+      .then(([next, savedPos]) => {
         if (cancelled) return;
+        initialPageOffsetRef.current = savedPos ? savedPos.offset : null;
         savedPdfPrefsRef.current = JSON.stringify(next);
         setPdfPrefs(next);
         setPdfZoom(next.zoom === "actual" ? 1 : next.zoom);
@@ -454,7 +466,7 @@ export function ReaderScreen() {
       .catch((error) => handleError(error, { context: "reader.pdfPrefs.load" }));
     return () => {
       cancelled = true;
-      void getLibraryManager().pdfPrefs.flush?.();
+      void lm.pdfPrefs.flush?.();
     };
   }, [docIdForPrefs, docFormatForPrefs]);
 
@@ -1339,7 +1351,7 @@ export function ReaderScreen() {
               onChange={handlePrefsChange}
               onReset={() => void handleReset()}
               capabilities={capabilities ?? undefined}
-              zoom={pdfZoom}
+              zoom={pdfZoom === "fit-text" ? "fit-width" : pdfZoom}
               onZoomBy={(direction) => void handleZoomBy(direction)}
               onZoomMode={(mode) => void handleZoomMode(mode)}
               systemDark={systemDark}

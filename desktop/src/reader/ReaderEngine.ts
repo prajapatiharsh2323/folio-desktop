@@ -232,6 +232,8 @@ export interface ReaderEngine {
   setZoom?(zoom: PdfZoomPref): Promise<void>;
   zoomBy?(direction: 1 | -1): Promise<void>;
   getZoom?(): PdfZoomPref | null;
+  /** Current intra-page vertical offset (0..1) for additive resume (P4-4). */
+  getIntraPagePosition?(): { page: number; offset: number } | null;
   /** Emitted when zoom changes from engine interactions (keyboard, wheel, zoomBy). */
   onZoomChange?(cb: (zoom: PdfZoomPref) => void): () => void;
   /** One line step (48 px) for arrow keys in continuous fixed layout. */
@@ -258,6 +260,8 @@ export interface CreateEngineArgs {
   prefs: ReadingPrefs;
   /** Desktop-only PDF prefs loaded before opening a PDF; EPUB ignores it. */
   pdfPrefs?: PdfReaderPrefs | null;
+  /** Desktop-only intra-page vertical offset (0..1) for exact PDF resume. */
+  initialPageOffset?: number | null;
   initial?: ReaderOpenTarget | null;
   /** PDF in-book search text provider (Phase 3); epub ignores it. */
   pageTextProvider?: (page: number) => Promise<string | null>;

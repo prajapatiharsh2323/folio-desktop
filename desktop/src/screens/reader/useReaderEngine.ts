@@ -88,6 +88,8 @@ interface UseReaderEngineOptions {
   onZoomChange?: (zoom: PdfZoomPref) => void;
   /** False while a PDF is still loading its saved pdfPrefs; delays engine creation. */
   pdfPrefsReady?: boolean;
+  /** Desktop-only intra-page vertical offset (0..1) for exact PDF resume. */
+  initialPageOffsetRef?: MutableRefObject<number | null>;
   refreshAnnotations: (docId: string) => Promise<Annotation[]>;
   persistProgress: (snapshot: {
     location: string;
@@ -122,6 +124,7 @@ export function useReaderEngine({
   onNotice,
   onZoomChange,
   pdfPrefsReady = true,
+  initialPageOffsetRef,
   refreshAnnotations,
   persistProgress,
 }: UseReaderEngineOptions) {
@@ -184,6 +187,7 @@ export function useReaderEngine({
       readingBytes: doc.readingBytes,
       prefs: prefsRef.current,
       pdfPrefs: doc.format === "pdf" ? pdfPrefsRef.current : undefined,
+      initialPageOffset: doc.format === "pdf" ? (initialPageOffsetRef?.current ?? null) : undefined,
       initial: target,
       positionsCache: positionsCacheFor({
         slug: doc.slug,
@@ -217,6 +221,13 @@ export function useReaderEngine({
         percent: snapshot.percent,
         pace: snapshot.pace ?? pace.state(),
       });
+      if (doc.format === "pdf") {
+        const pos = engine.getIntraPagePosition?.();
+        if (pos) {
+          const { getLibraryManager } = await import("../../store/libraryUi");
+          void getLibraryManager().pdfPositions?.set?.(doc.docId, pos);
+        }
+      }
     });
     writerRef.current = writer;
 
@@ -399,6 +410,14 @@ export function useReaderEngine({
       offZoom?.();
       offToc?.();
       setCapabilities(null);
+      if (doc.format === "pdf") {
+        const pos = engine.getIntraPagePosition?.();
+        if (pos) {
+          void import("../../store/libraryUi").then(({ getLibraryManager }) =>
+            getLibraryManager().pdfPositions?.set?.(doc.docId, pos),
+          );
+        }
+      }
       void writer.flush();
       void engine.destroy();
       if (engineRef.current === engine) engineRef.current = null;
@@ -420,6 +439,7 @@ export function useReaderEngine({
     navRef,
     prefsRef,
     pdfPrefsRef,
+    initialPageOffsetRef,
     epubPrefsRef,
     chromeRef,
     keepAwakeRef,

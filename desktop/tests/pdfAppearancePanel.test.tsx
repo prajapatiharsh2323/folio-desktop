@@ -43,7 +43,7 @@ function props(overrides: Partial<React.ComponentProps<typeof PdfAppearancePanel
     onChange: (_next: PdfReaderPrefs) => {},
     onReset: () => {},
     onZoomBy: (_dir: 1 | -1) => {},
-    onZoomMode: (_mode: "fit-width" | "fit-page") => {},
+    onZoomMode: (_mode: "fit-width" | "fit-page" | "fit-text") => {},
     onZoomActual: () => {},
     ...overrides,
   };

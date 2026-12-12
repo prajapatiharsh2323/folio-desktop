@@ -54,9 +54,9 @@ export interface ReaderChromeProps {
   /** Optional direct page-entry callback (PDF dock page input, P3-4). */
   onGoPage?: (page: number) => void;
   /** Optional PDF dock controls (P3-5). */
-  pdfZoom?: "fit-width" | "fit-page" | "actual" | number;
+  pdfZoom?: "fit-width" | "fit-page" | "fit-text" | "actual" | number;
   onZoomBy?: (direction: 1 | -1) => void;
-  onZoomMode?: (mode: "fit-width" | "fit-page") => void;
+  onZoomMode?: (mode: "fit-width" | "fit-page" | "fit-text") => void;
   onRotate?: () => void;
 }
 

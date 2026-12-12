@@ -17,7 +17,13 @@ export function createEngine(args: CreateEngineArgs): ReaderEngine {
     // is off (e.g. after a rollback): nothing is deleted, the reader refuses
     // with the rollout copy (§11 rollout/rollback).
     if (!FEATURES.pdf) throw new Error("PDF support is turned off");
-    return new PdfEngine(args.readingBytes, args.prefs, args.initial, args.pdfPrefs);
+    return new PdfEngine(
+      args.readingBytes,
+      args.prefs,
+      args.initial,
+      args.pdfPrefs,
+      args.initialPageOffset,
+    );
   }
   return createReadiumEngine({
     epubBytes: args.readingBytes,

@@ -110,6 +110,7 @@ export class PdfEngine implements ReaderEngine {
   private rotation: 0 | 90 | 180 | 270 = 0;
   private pageSpacing = 16;
   private initialPdfPrefs: PdfReaderPrefs | null = null;
+  private pendingInitialOffset: { page: number; offset: number } | null = null;
   private pendingAnchorScroll: {
     page: number;
     quote: string;
@@ -135,6 +136,7 @@ export class PdfEngine implements ReaderEngine {
     prefs: ReadingPrefs,
     initial: ReaderOpenTarget | null = null,
     initialPdfPrefs: PdfReaderPrefs | null = null,
+    initialPageOffset: number | null = null,
   ) {
     // pdf.js transfers and detaches the buffer it is handed; the store may
     // still own these bytes for a retry, so always open on a copy.
@@ -148,6 +150,13 @@ export class PdfEngine implements ReaderEngine {
       this.pageSpacing = initialPdfPrefs.pageSpacing;
     }
     this.initial = initial;
+    if (initialPageOffset !== null && Number.isFinite(initialPageOffset) && initialPageOffset > 0) {
+      const targetPage = pageFromHref(initial?.location ?? "") ?? 1;
+      this.pendingInitialOffset = {
+        page: targetPage,
+        offset: Math.min(1, Math.max(0, initialPageOffset)),
+      };
+    }
     if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
       this.systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     }
@@ -259,7 +268,16 @@ export class PdfEngine implements ReaderEngine {
         this.emitLocator();
       },
       onPageRendered: (pageNumber) => {
-        if (!this.destroyed) this.repaintPageDecorations(pageNumber);
+        if (this.destroyed) return;
+        this.repaintPageDecorations(pageNumber);
+        if (this.pendingInitialOffset && this.pendingInitialOffset.page === pageNumber) {
+          const pending = this.pendingInitialOffset;
+          this.pendingInitialOffset = null;
+          const pageEl = this.viewerHandle?.getPageElement(pageNumber);
+          if (pageEl && this.scrollEl && pageEl.offsetHeight > 0) {
+            this.scrollEl.scrollTop = pageEl.offsetTop + pending.offset * pageEl.offsetHeight;
+          }
+        }
       },
       onTextLayerRendered: (pageNumber) => {
         if (this.destroyed) return;
@@ -1279,6 +1297,49 @@ export class PdfEngine implements ReaderEngine {
 
   // ---- zoom ------------------------------------------------------------------
 
+  getIntraPagePosition(): { page: number; offset: number } | null {
+    const page = this.viewerHandle?.currentPageNumber ?? this.session?.page;
+    if (!page || !this.scrollEl) return null;
+    const pageEl = this.viewerHandle?.getPageElement(page);
+    if (!pageEl || pageEl.offsetHeight <= 0) return { page, offset: 0 };
+    const raw = (this.scrollEl.scrollTop - pageEl.offsetTop) / pageEl.offsetHeight;
+    return { page, offset: Math.min(1, Math.max(0, Number(raw.toFixed(4)))) };
+  }
+
+  private async applyFitTextZoom(): Promise<void> {
+    const doc = this.opened?.doc as PDFDocumentProxy | undefined;
+    const handle = this.viewerHandle;
+    const scroll = this.scrollEl;
+    if (!doc || !handle || !scroll) return;
+    const pageNum = handle.currentPageNumber || this.session?.page || 1;
+    try {
+      const page = await doc.getPage(pageNum);
+      const totalRot = ((page.rotate ?? 0) + this.rotation) % 360;
+      const vp = page.getViewport({ scale: 1, rotation: totalRot });
+      const content = await page.getTextContent();
+      let minX = Infinity;
+      let maxX = -Infinity;
+      for (const item of content.items) {
+        const it = item as { str?: string; transform?: number[]; width?: number };
+        if (!it.str?.trim() || !it.transform) continue;
+        const [vx] = vp.convertToViewportPoint
+          ? vp.convertToViewportPoint(it.transform[4], it.transform[5])
+          : [it.transform[4], it.transform[5]];
+        const w = typeof it.width === "number" ? it.width : 0;
+        minX = Math.min(minX, vx);
+        maxX = Math.max(maxX, vx + w);
+      }
+      const avail = Math.max(120, (scroll.clientWidth || 800) - 24);
+      const textWidth =
+        Number.isFinite(minX) && maxX > minX ? maxX - minX : vp.width * 0.82;
+      const scale = Math.min(4, Math.max(0.25, avail / Math.max(40, textWidth)));
+      const rounded = Math.round(scale * 1000) / 1000;
+      handle.currentScaleValue = String(rounded);
+    } catch {
+      handle.currentScaleValue = "page-width";
+    }
+  }
+
   private applyScaleValue(zoom: PdfZoomPref): PdfZoomPref {
     if (!this.viewerHandle) return zoom;
     if (zoom === "fit-width") {
@@ -1288,6 +1349,10 @@ export class PdfEngine implements ReaderEngine {
     if (zoom === "fit-page") {
       this.viewerHandle.currentScaleValue = "page-fit";
       return "fit-page";
+    }
+    if (zoom === "fit-text") {
+      void this.applyFitTextZoom();
+      return "fit-text";
     }
     if (zoom === "actual" || zoom === 1) {
       this.viewerHandle.currentScaleValue = "page-actual";
@@ -1299,7 +1364,12 @@ export class PdfEngine implements ReaderEngine {
   }
 
   async setZoom(zoom: PdfZoomPref): Promise<void> {
-    this.zoomMode = this.applyScaleValue(zoom);
+    if (zoom === "fit-text") {
+      this.zoomMode = "fit-text";
+      await this.applyFitTextZoom();
+    } else {
+      this.zoomMode = this.applyScaleValue(zoom);
+    }
     this.zoomCbs.forEach((cb) => cb(this.zoomMode));
     this.emitLocator();
   }

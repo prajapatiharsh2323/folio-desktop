@@ -20,13 +20,13 @@ interface PdfAppearancePanelProps {
   open: boolean;
   modal?: boolean;
   prefs: PdfReaderPrefs;
-  zoom: "fit-width" | "fit-page" | "actual" | number;
+  zoom: "fit-width" | "fit-page" | "fit-text" | "actual" | number;
   pageInfo?: ReaderPageInfo | null;
   onClose: () => void;
   onChange: (next: PdfReaderPrefs) => void;
   onReset: () => void;
   onZoomBy: (direction: 1 | -1) => void;
-  onZoomMode: (mode: "fit-width" | "fit-page") => void;
+  onZoomMode: (mode: "fit-width" | "fit-page" | "fit-text") => void;
   onZoomActual: () => void;
   onZoomPreset?: (scale: number) => void;
   onGoPage?: (page: number) => void;
@@ -91,7 +91,9 @@ export function PdfAppearancePanel({
   };
 
   const selectValue = (() => {
-    if (zoom === "fit-width" || zoom === "fit-page" || zoom === "actual") return zoom;
+    if (zoom === "fit-width" || zoom === "fit-page" || zoom === "fit-text" || zoom === "actual") {
+      return zoom;
+    }
     const rounded = Math.round(zoom * 100) / 100;
     const matched = ZOOM_PERCENT_PRESETS.find((p) => Math.abs(p - rounded) < 0.005);
     return matched !== undefined ? String(matched) : "custom";
@@ -101,7 +103,7 @@ export function PdfAppearancePanel({
     typeof zoom === "number" ? `${Math.round(zoom * 100)}%` : "Custom";
 
   const handleZoomSelect = (value: string) => {
-    if (value === "fit-width" || value === "fit-page") {
+    if (value === "fit-width" || value === "fit-page" || value === "fit-text") {
       onZoomMode(value);
       return;
     }
@@ -146,6 +148,7 @@ export function PdfAppearancePanel({
                 >
                   <option value="fit-width">Fit width</option>
                   <option value="fit-page">Fit page</option>
+                  <option value="fit-text">Fit text width</option>
                   <option value="actual">Actual size (100%)</option>
                   {ZOOM_PERCENT_PRESETS.map((p) => (
                     <option key={p} value={String(p)}>

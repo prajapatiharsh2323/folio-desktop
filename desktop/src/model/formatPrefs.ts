@@ -37,7 +37,7 @@ export interface EpubReaderPrefs {
 export type PdfPresentation = "original" | "warm" | "dim" | "night";
 export type PdfDirection = "ltr" | "rtl";
 export type PdfRotation = 0 | 90 | 180 | 270;
-export type PdfZoomPref = "fit-width" | "fit-page" | "actual" | number;
+export type PdfZoomPref = "fit-width" | "fit-page" | "fit-text" | "actual" | number;
 
 /** Desktop-only fixed-layout preferences (additive, global + per-document). */
 export interface PdfReaderPrefs {

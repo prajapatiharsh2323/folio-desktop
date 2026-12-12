@@ -36,6 +36,8 @@ export const libraryLayout = {
   pdfPrefs: (root: string) => join(root, "user", "pdf-prefs.json"),
   /** Desktop-only additive PDF highlight anchors (not part of schema 1). */
   pdfAnchors: (root: string) => join(root, "user", "pdf-anchors.json"),
+  /** Desktop-only additive intra-page PDF reading positions (not part of schema 1). */
+  pdfPositions: (root: string) => join(root, "user", "pdf-positions.json"),
   /** Desktop-only additive EPUB presentation flags (not part of schema 1). */
   epubPrefs: (root: string) => join(root, "user", "epub-prefs.json"),
   readingLog: (root: string) => join(root, "user", "reading-log.json"),

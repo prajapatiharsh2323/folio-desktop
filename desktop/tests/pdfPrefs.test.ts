@@ -112,4 +112,19 @@ describe("PdfPrefsRepo", () => {
       vi.useRealTimers();
     }
   });
+
+  it("persists intra-page PDF reading positions and preserves unknown keys (P4-4)", async () => {
+    const mod = await import("../src/store/pdfPositions");
+    const posRepo = new mod.PdfPositionsRepo(fs, "/lib");
+    await fs.writeTextAtomic(
+      "/lib/user/pdf-positions.json",
+      serializeJson({ schema: 1, positions: {}, extraField: "keep" }),
+    );
+    await posRepo.set("d1", { page: 5, offset: 0.42 });
+    expect(await posRepo.get("d1")).toEqual({ page: 5, offset: 0.42 });
+    const raw = JSON.parse(await fs.readText("/lib/user/pdf-positions.json"));
+    expect(raw.extraField).toBe("keep");
+    await posRepo.remove("d1");
+    expect(await posRepo.get("d1")).toBeNull();
+  });
 });
