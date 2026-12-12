@@ -47,6 +47,8 @@ export class PdfSession {
   private doc: PDFDocumentProxy;
   private _pageCount: number;
   private sizes: PageSize[] = [];
+  private loadedSizePages = new Set<number>();
+  private defaultSize: PageSize = { width: 612, height: 792 };
   private _pageLabels: string[] | null = null;
   private _toc: TocEntry[] = [];
   private sections: OutlineSection[] = [];
@@ -80,19 +82,38 @@ export class PdfSession {
 
   /** Open and take the page survey. Page sizes come from pdf.js viewports;
    *  labels and the outline are best-effort (a broken one must not fail
-   *  the open). */
+   *  the open). Pass `{ lazy: true }` to defer surveying all pages and
+   *  building the outline until after first paint. */
   static async open(
     doc: PDFDocumentProxy,
     prefs: ReadingPrefs,
     onProgress?: (fraction: number) => void,
+    options?: { lazy?: boolean },
   ): Promise<PdfSession> {
     const session = new PdfSession(doc, doc.numPages, "fit-width", prefs.spread, prefs.flow);
     const count = doc.numPages;
+    if (options?.lazy) {
+      if (count >= 1) {
+        try {
+          const p1 = await doc.getPage(1);
+          const vp = p1.getViewport({ scale: 1 });
+          session.defaultSize = { width: vp.width, height: vp.height };
+          session.loadedSizePages.add(1);
+        } catch {
+          /* keep default letter size */
+        }
+      }
+      session.sizes = Array.from({ length: count }, () => session.defaultSize);
+      if (onProgress) onProgress(1);
+      return session;
+    }
+
     const sizes: PageSize[] = [];
     for (let i = 1; i <= count; i++) {
       const page = await doc.getPage(i);
       const vp = page.getViewport({ scale: 1 });
       sizes.push({ width: vp.width, height: vp.height });
+      session.loadedSizePages.add(i);
       if (onProgress && i % 25 === 0) onProgress(i / count);
     }
     session.sizes = sizes;
@@ -100,6 +121,28 @@ export class PdfSession {
     session._toc = await session.buildToc();
     if (onProgress) onProgress(1);
     return session;
+  }
+
+  /** Deferred outline & page-label load (called after first paint in lazy mode). */
+  async loadOutlineAndLabels(): Promise<TocEntry[]> {
+    this._pageLabels = (await this.doc.getPageLabels().catch(() => null)) ?? null;
+    this._toc = await this.buildToc();
+    return this._toc;
+  }
+
+  /** Lazily fetch and cache a single page's exact viewport size. */
+  async ensurePageSize(page: number): Promise<PageSize> {
+    if (page >= 1 && page <= this._pageCount && !this.loadedSizePages.has(page)) {
+      this.loadedSizePages.add(page);
+      try {
+        const p = await this.doc.getPage(page);
+        const vp = p.getViewport({ scale: 1 });
+        this.sizes[page - 1] = { width: vp.width, height: vp.height };
+      } catch {
+        /* keep default size */
+      }
+    }
+    return this.pageSize(page);
   }
 
   get pageCount(): number {

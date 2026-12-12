@@ -707,4 +707,43 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     await engine.destroy();
     container.remove();
   });
+
+  it("loads page sizes lazily and builds outline after first paint on large PDFs (P4-1)", async () => {
+    const adapter = await import("../src/pdf/pdfjsAdapter");
+    const getPage = vi.fn(async () => ({
+      getViewport: () => ({ width: 612, height: 792 }),
+      getTextContent: async () => ({ items: [] }),
+    }));
+    const getOutline = vi.fn(async () => [{ title: "Chapter 1", dest: null, items: [] }]);
+    const getPageLabels = vi.fn(async () => ["i"]);
+    vi.mocked(adapter.openPdf).mockResolvedValueOnce({
+      doc: {
+        numPages: 500,
+        getPermissions: async () => null,
+        getOutline,
+        getPageLabels,
+        getPage,
+      } as never,
+      destroy: mockDestroyDoc,
+    });
+
+    const engine = new PdfEngine(new Uint8Array([1, 2, 3]), BASE_PREFS);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const tocUpdates: unknown[] = [];
+    (engine as unknown as { onTocChange?: (cb: (t: unknown[]) => void) => () => void }).onTocChange?.(
+      (t) => tocUpdates.push(t),
+    );
+
+    await engine.open(container);
+    // Must not survey all 500 pages before first paint
+    expect(getPage.mock.calls.length).toBeLessThanOrEqual(2);
+    // Allow deferred outline task to flush
+    await new Promise((r) => setTimeout(r, 20));
+    expect(getOutline).toHaveBeenCalledTimes(1);
+    expect(tocUpdates.length).toBeGreaterThanOrEqual(1);
+
+    await engine.destroy();
+    container.remove();
+  });
 });

@@ -340,6 +340,9 @@ export function useReaderEngine({
     });
     const offNotice = engine.onNotice?.((msg) => onNoticeRef.current?.(msg));
     const offZoom = engine.onZoomChange?.((z) => onZoomChangeRef.current?.(z));
+    const offToc = engine.onTocChange?.((entries) => {
+      if (!cancelled) setToc(entries);
+    });
 
     void (async () => {
       try {
@@ -394,6 +397,7 @@ export function useReaderEngine({
       offDecorClick?.();
       offNotice?.();
       offZoom?.();
+      offToc?.();
       setCapabilities(null);
       void writer.flush();
       void engine.destroy();

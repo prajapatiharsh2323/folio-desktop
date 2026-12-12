@@ -94,6 +94,7 @@ export class PdfEngine implements ReaderEngine {
   private unlocatedIds = new Set<string>();
   private noticeCbs = new Set<(message: string) => void>();
   private zoomCbs = new Set<(zoom: PdfZoomPref) => void>();
+  private tocCbs = new Set<(entries: TocEntry[]) => void>();
   private emptyTextPages = new Set<number>();
   private spacePanHeld = false;
   private lastPointerEmit = 0;
@@ -191,11 +192,16 @@ export class PdfEngine implements ReaderEngine {
     this.emitProgress(0.5);
     onProgress?.({ stage: "prepare", fraction: 0.5 });
 
-    const session = await PdfSession.open(opened.doc, this.prefs, (fraction) => {
-      const total = 0.5 + fraction * 0.5;
-      this.emitProgress(total);
-      onProgress?.({ stage: "prepare", fraction: total });
-    });
+    const session = await PdfSession.open(
+      opened.doc,
+      this.prefs,
+      (fraction) => {
+        const total = 0.5 + fraction * 0.5;
+        this.emitProgress(total);
+        onProgress?.({ stage: "prepare", fraction: total });
+      },
+      { lazy: true },
+    );
     if (this.destroyed) {
       await opened.destroy();
       return;
@@ -416,6 +422,16 @@ export class PdfEngine implements ReaderEngine {
     this.emitLocator();
     this.emitProgress(1);
     onProgress?.({ stage: "prepare", fraction: 1 });
+
+    // Build outline & page labels after first paint so large PDFs open fast.
+    void session
+      .loadOutlineAndLabels()
+      .then((entries) => {
+        if (this.destroyed) return;
+        this.tocCbs.forEach((cb) => cb(entries));
+        this.emitLocator();
+      })
+      .catch(() => {});
   }
 
   // ---- geometry -----------------------------------------------------------
@@ -1229,6 +1245,11 @@ export class PdfEngine implements ReaderEngine {
     return () => this.zoomCbs.delete(cb);
   }
 
+  onTocChange(cb: (entries: TocEntry[]) => void): () => void {
+    this.tocCbs.add(cb);
+    return () => this.tocCbs.delete(cb);
+  }
+
   // ---- zoom ------------------------------------------------------------------
 
   private applyScaleValue(zoom: PdfZoomPref): PdfZoomPref {
@@ -1396,6 +1417,7 @@ export class PdfEngine implements ReaderEngine {
     this.noterefCbs.clear();
     this.highlightCbs.clear();
     this.zoomCbs.clear();
+    this.tocCbs.clear();
     this.noticeCbs.clear();
     const opened = this.opened;
     this.opened = null;

@@ -181,6 +181,8 @@ export interface ReaderEngine {
   search(query: string): Promise<SearchHit[]>;
   /** Parsed table of contents, flattened with depth. */
   toc(): TocEntry[];
+  /** Emitted when a deferred table of contents finishes loading after first paint. */
+  onTocChange?(cb: (entries: TocEntry[]) => void): () => void;
   /** Selection events. */
   onSelection(cb: (sel: TextSelectionInfo | null) => void): () => void;
   /** Locator events. */
