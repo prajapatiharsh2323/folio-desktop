@@ -51,6 +51,8 @@ export interface ReaderChromeProps {
   pageInfo?: ReaderPageInfo | null;
   /** Dock slider granularity; PDFs pass max(0.1, 100 / pageCount). */
   step?: number;
+  /** Optional direct page-entry callback (PDF dock page input, P3-4). */
+  onGoPage?: (page: number) => void;
 }
 
 /**
@@ -94,6 +96,7 @@ export function ReaderChrome({
   onShortcutsGuide,
   pageInfo,
   step,
+  onGoPage,
 }: ReaderChromeProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -317,6 +320,7 @@ export function ReaderChrome({
           onScrubEnd={onScrubEnd}
           pageInfo={pageInfo}
           step={step}
+          onGoPage={onGoPage}
         />
       </div>
 

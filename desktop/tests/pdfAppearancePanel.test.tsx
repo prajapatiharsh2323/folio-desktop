@@ -3,7 +3,9 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
+import axe from "axe-core";
 import { PdfAppearancePanel } from "../src/components/PdfAppearancePanel";
+import { ReaderDock } from "../src/components/ReaderDock";
 import { DEFAULT_PDF_READER_PREFS } from "../src/model/formatPrefs";
 import type { PdfReaderPrefs } from "../src/model/formatPrefs";
 
@@ -40,79 +42,183 @@ function props(overrides: Partial<React.ComponentProps<typeof PdfAppearancePanel
     onZoomBy: (_dir: 1 | -1) => {},
     onZoomMode: (_mode: "fit-width" | "fit-page") => {},
     onZoomActual: () => {},
-    onGoPage: (_page: number) => {},
     ...overrides,
   };
 }
 
-describe("PdfAppearancePanel", () => {
+describe("PdfAppearancePanel (P3-4 redesign)", () => {
   beforeEach(() => {
     root = null;
     document.body.innerHTML = "";
   });
 
-  it("shows fixed-layout controls and no EPUB typography or reading width", () => {
-    render(<PdfAppearancePanel {...props()} />);
+  it("shows fixed-layout controls in View, Layout, Colors, Tools groups and no EPUB typography", async () => {
+    render(
+      <PdfAppearancePanel
+        {...props({
+          prefs: { ...DEFAULT_PDF_READER_PREFS, spread: "none", flow: "paginated" },
+          zoom: 1.2,
+        })}
+      />,
+    );
     const text = document.body.textContent ?? "";
-    expect(text).toContain("Page presentation");
-    expect(text).toContain("Page arrangement");
-    expect(text).toContain("Page rotation");
-    expect(text).toContain("Surrounding background");
-    expect(text).toContain("Actual size");
-    expect(text).toContain("Hand / pan");
+    expect(text).toContain("View");
+    expect(text).toContain("Layout");
+    expect(text).toContain("Colors");
+    expect(text).toContain("Tools");
+    expect(text).toContain("Page color");
+    expect(text).toContain("Brightness");
+    expect(text).toContain("Reset PDF settings");
     expect(text).not.toContain("Typeface");
     expect(text).not.toContain("Line spacing");
     expect(text).not.toContain("Reading width");
     expect(text).not.toContain("Paragraph spacing");
+
+    // Collapsible groups + closed Advanced
+    const summaries = Array.from(document.querySelectorAll("details > summary")).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(summaries).toEqual(
+      expect.arrayContaining(["View", "Layout", "Colors", "Tools", "Advanced"]),
+    );
+    const advDetails = Array.from(document.querySelectorAll("details")).find(
+      (d) => d.querySelector("summary")?.textContent?.trim() === "Advanced",
+    );
+    expect(advDetails?.open).toBe(false);
+
+    // Theme swatches reuse folio-theme-swatch
+    expect(document.querySelectorAll(".folio-theme-swatch").length).toBeGreaterThanOrEqual(4);
+
+    // Custom zoom (1.2 = 120%) selects no fit mode
+    const presetSelect = document.querySelector(
+      'select[aria-label="Zoom preset"]',
+    ) as HTMLSelectElement | null;
+    expect(presetSelect).not.toBeNull();
+    expect(presetSelect!.value).toBe("custom");
+
+    // Unavailable controls disabled with reasons
+    const coverSwitch = document.querySelector(
+      'button[role="switch"][aria-label="Cover on its own"]',
+    ) as HTMLButtonElement | null;
+    expect(coverSwitch?.disabled).toBe(true);
+    const spacingSlider = document.querySelector(
+      'input[type="range"][aria-label="Page spacing"]',
+    ) as HTMLInputElement | null;
+    expect(spacingSlider?.disabled).toBe(true);
+
+    // Panel width 320..360 px
+    const panel = document.querySelector(".folio-panel") as HTMLElement | null;
+    expect(panel?.style.width).toBe("360px");
+
+    // Axe accessibility check
+    const results = await axe.run(container);
+    const serious = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    );
+    expect(serious).toEqual([]);
   });
 
-  it("patches facing-page arrangement through the PDF preference model", () => {
-    let next: PdfReaderPrefs | null = null;
-    render(<PdfAppearancePanel {...props({ onChange: (p) => (next = p) })} />);
-    act(() => {
-      buttonWithText("Facing pages").dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect((next as PdfReaderPrefs | null)?.spread).toBe("both");
-  });
-
-  it("patches page presentation and rotation", () => {
+  it("patches Two pages, page color, and rotate left/right buttons", () => {
     const changes: PdfReaderPrefs[] = [];
     render(<PdfAppearancePanel {...props({ onChange: (p) => changes.push(p) })} />);
     act(() => {
+      buttonWithText("Two").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(changes[0].spread).toBe("both");
+
+    act(() => {
       buttonWithText("Night").dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    expect(changes[0].presentation).toBe("night");
+    expect(changes[1].presentation).toBe("night");
+
     act(() => {
-      buttonWithText("90°").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      (document.querySelector('button[aria-label="Rotate right"]') as HTMLButtonElement).click();
     });
-    expect(changes[1].rotation).toBe(90);
+    expect(changes[2].rotation).toBe(90);
+
+    act(() => {
+      (document.querySelector('button[aria-label="Rotate left"]') as HTMLButtonElement).click();
+    });
+    expect(changes[3].rotation).toBe(270);
   });
 
-  it("wires actual size, page navigation and reset", () => {
+  it("wires zoom preset menu (actual size, fit page) and reset", () => {
     const onZoomActual = vi.fn();
-    const onGoPage = vi.fn();
+    const onZoomMode = vi.fn();
     const onReset = vi.fn();
-    render(
-      <PdfAppearancePanel
-        {...props({ onZoomActual, onGoPage, onReset, pageInfo: { page: 3, pageCount: 10 } })}
-      />,
-    );
+    render(<PdfAppearancePanel {...props({ onZoomActual, onZoomMode, onReset })} />);
+
+    const presetSelect = document.querySelector(
+      'select[aria-label="Zoom preset"]',
+    ) as HTMLSelectElement;
     act(() => {
-      buttonWithText("Actual size").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      presetSelect.value = "actual";
+      presetSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(onZoomActual).toHaveBeenCalledTimes(1);
-    const input = document.querySelector("#folio-pdf-page-number") as HTMLInputElement;
+
     act(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      setter.call(input, "7");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+      presetSelect.value = "fit-page";
+      presetSelect.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(onGoPage).toHaveBeenCalledWith(7);
+    expect(onZoomMode).toHaveBeenCalledWith("fit-page");
+
     act(() => {
-      buttonWithText("Reset PDF appearance").dispatchEvent(
-        new MouseEvent("click", { bubbles: true }),
-      );
+      buttonWithText("Reset PDF settings").dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it("commits dock page entry on Enter or blur without jumping on each keystroke", () => {
+    const onGoPage = vi.fn();
+    render(
+      <ReaderDock
+        chapterTitle="Chapter 1"
+        chapterMarks={[]}
+        percent={10}
+        timeLeft={null}
+        chapterTimeLeft={null}
+        finished={false}
+        scrubValue={null}
+        seeking={false}
+        pageInfo={{ page: 1, pageCount: 120 }}
+        onPrevious={vi.fn()}
+        onNext={vi.fn()}
+        onScrubStart={vi.fn()}
+        onScrubChange={vi.fn()}
+        onScrubEnd={vi.fn()}
+        onGoPage={onGoPage}
+      />,
+    );
+
+    const input = document.querySelector('input[aria-label="Go to page"]') as HTMLInputElement | null;
+    expect(input).not.toBeNull();
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setter.call(input, "1");
+      input!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      setter.call(input, "12");
+      input!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(onGoPage).not.toHaveBeenCalled();
+
+    act(() => {
+      input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(onGoPage).toHaveBeenCalledWith(12);
+
+    onGoPage.mockClear();
+    act(() => {
+      input!.focus();
+      setter.call(input, "45");
+      input!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      input!.blur();
+    });
+    expect(onGoPage).toHaveBeenCalledWith(45);
   });
 });

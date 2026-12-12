@@ -4,7 +4,7 @@
 // with a chapter tooltip while dragging, and commits exactly once on release
 // (pointer, keyboard or blur). Chapter start marks draw ticks on the track;
 // a finished book replaces the percent label with "Finished".
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FolioIcons } from "./FolioIcons";
 import type { ReaderPageInfo } from "../reader/ReaderEngine";
 
@@ -33,6 +33,8 @@ export interface ReaderDockProps {
   /** Slider granularity; defaults to 1 (EPUB behaviour). PDFs pass
    *  max(0.1, 100 / pageCount) so a 340-page book can land between pages. */
   step?: number;
+  /** Optional direct page-entry callback (PDF dock page input, P3-4). */
+  onGoPage?: (page: number) => void;
 }
 
 const SCRUB_KEYS = new Set([
@@ -74,12 +76,41 @@ export function ReaderDock({
   onScrubEnd,
   pageInfo = null,
   step = 1,
+  onGoPage,
 }: ReaderDockProps) {
   const value = scrubValue ?? percent;
   const scrubbing = useRef(false);
   /** Last value the input reported — a controlled re-render can reset the DOM
    *  value before pointerup, so commit from here, not from the element. */
   const latestValue = useRef(value);
+  const [pageDraft, setPageDraft] = useState(() => (pageInfo ? String(pageInfo.page) : ""));
+  const pageDraftRef = useRef(pageDraft);
+  const pageEditingRef = useRef(false);
+
+  useEffect(() => {
+    if (pageInfo && !pageEditingRef.current) {
+      const next = String(pageInfo.page);
+      pageDraftRef.current = next;
+      setPageDraft(next);
+    }
+  }, [pageInfo]);
+
+  const commitPageDraft = useCallback(() => {
+    pageEditingRef.current = false;
+    if (!pageInfo || !onGoPage) return;
+    const parsed = Number.parseInt(pageDraftRef.current.trim(), 10);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      const reset = String(pageInfo.page);
+      pageDraftRef.current = reset;
+      setPageDraft(reset);
+      return;
+    }
+    const target = Math.min(pageInfo.pageCount, Math.max(1, parsed));
+    const committed = String(target);
+    pageDraftRef.current = committed;
+    setPageDraft(committed);
+    if (target !== pageInfo.page) onGoPage(target);
+  }, [pageInfo, onGoPage]);
 
   const begin = useCallback(() => {
     if (scrubbing.current) return;
@@ -166,9 +197,43 @@ export function ReaderDock({
           </span>
           <span className="folio-reader-dock__stats">
             {pageInfo && (
-              <span className="folio-reader-dock__page" title={pageInfo.label ?? undefined}>
-                Page {pageInfo.page} of {pageInfo.pageCount}
-              </span>
+              onGoPage ? (
+                <label className="folio-reader-dock__page" title={pageInfo.label ?? undefined}>
+                  <span>Page</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label="Go to page"
+                    className="folio-reader-dock__page-input"
+                    value={pageDraft}
+                    onFocus={() => {
+                      pageEditingRef.current = true;
+                    }}
+                    onChange={(e) => {
+                      const val = e.currentTarget.value;
+                      pageDraftRef.current = val;
+                      setPageDraft(val);
+                    }}
+                    onBlur={commitPageDraft}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        commitPageDraft();
+                        e.currentTarget.blur();
+                      } else if (e.key === "Escape") {
+                        pageEditingRef.current = false;
+                        setPageDraft(String(pageInfo.page));
+                        e.currentTarget.blur();
+                      }
+                    }}
+                  />
+                  <span>of {pageInfo.pageCount}</span>
+                </label>
+              ) : (
+                <span className="folio-reader-dock__page" title={pageInfo.label ?? undefined}>
+                  Page {pageInfo.page} of {pageInfo.pageCount}
+                </span>
+              )
             )}
             <span
               className={`folio-reader-dock__percent${finished ? " folio-reader-dock__percent--finished" : ""}`}

@@ -28,6 +28,113 @@
   left: 104px;
 }
 
+.folio-reader.has-appearance-panel .folio-reader__canvas {
+  right: 360px;
+}
+
+.folio-appearance--pdf {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.folio-appearance__group {
+  border-bottom: 1px solid var(--folio-border);
+  padding-bottom: 8px;
+}
+
+.folio-appearance__group-summary {
+  cursor: pointer;
+  font-size: var(--folio-type-micro-size, 12px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--folio-text-muted);
+  padding: 4px 0;
+  list-style: none;
+}
+
+.folio-appearance__group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.folio-appearance__control-block,
+.folio-appearance__slider-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.folio-appearance__control-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.folio-appearance__control-label {
+  font-size: var(--folio-type-caption-size, 13px);
+  font-weight: 500;
+  color: var(--folio-text-primary);
+}
+
+.folio-appearance__zoom-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--folio-border);
+  border-radius: 6px;
+  background: var(--folio-surface);
+  color: var(--folio-text-primary);
+  font-size: var(--folio-type-caption-size, 13px);
+}
+
+.folio-appearance__rotate-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.folio-chip--swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.folio-chip__swatch-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid var(--folio-border);
+  flex: none;
+}
+
+.folio-appearance__switch-row.is-disabled,
+.folio-appearance__slider-block.is-disabled {
+  opacity: 0.65;
+}
+
+.folio-reader-dock__page {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.folio-reader-dock__page-input {
+  width: 44px;
+  padding: 1px 4px;
+  border: 1px solid var(--folio-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+}
+
 .folio-reader__canvas .readium-navigator-iframe {
   position: absolute;
   top: 0;

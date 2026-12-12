@@ -1174,7 +1174,7 @@ export function ReaderScreen() {
     <div
       className={`folio-reader${chrome.isFocusMode ? " is-focus-mode" : ""}${
         isPdf && pdfPrefs?.thumbnails && pageInfo ? " has-thumbnails" : ""
-      }`}
+      }${isPdf && chrome.panel === "appearance" ? " has-appearance-panel" : ""}`}
       style={
         {
           "--reader-bg": theme.pageBg,
@@ -1256,6 +1256,7 @@ export function ReaderScreen() {
             onShortcutsGuide={() => setShortcutsGuideOpen(true)}
             pageInfo={isPdf && pdfPrefs?.pageNumber === false ? null : pageInfo}
             step={dockStep}
+            onGoPage={isPdf ? handleGoPage : undefined}
           />
 
           <InBookSearchPanel
@@ -1302,7 +1303,10 @@ export function ReaderScreen() {
               onZoomBy={(direction) => void handleZoomBy(direction)}
               onZoomMode={(mode) => void handleZoomMode(mode)}
               onZoomActual={() => void handleZoomActual()}
-              onGoPage={handleGoPage}
+              onZoomPreset={(scale) => {
+                void engineRef.current?.setZoom?.(scale);
+                setPdfZoom(scale);
+              }}
             />
           ) : (
             <EpubAppearancePanel
