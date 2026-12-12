@@ -6,8 +6,11 @@ import { act } from "react";
 import axe from "axe-core";
 import { PdfAppearancePanel } from "../src/components/PdfAppearancePanel";
 import { ReaderDock } from "../src/components/ReaderDock";
+import { KeyboardShortcutsDialog } from "../src/components/KeyboardShortcutsDialog";
+import { useReaderKeyboard } from "../src/screens/reader/useReaderKeyboard";
 import { DEFAULT_PDF_READER_PREFS } from "../src/model/formatPrefs";
 import type { PdfReaderPrefs } from "../src/model/formatPrefs";
+import { useRef } from "react";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -220,5 +223,114 @@ describe("PdfAppearancePanel (P3-4 redesign)", () => {
       input!.blur();
     });
     expect(onGoPage).toHaveBeenCalledWith(45);
+  });
+
+  it("renders zoom, fit, and rotate controls in the PDF dock and lists R/H shortcuts (P3-5)", () => {
+    const onZoomBy = vi.fn();
+    const onZoomMode = vi.fn();
+    const onRotate = vi.fn();
+    const onTogglePan = vi.fn();
+
+    function KeyHarness() {
+      const engineRef = useRef({} as never);
+      const navRef = useRef(null);
+      const chromeRef = useRef(null);
+      const bookmarkToggleRef = useRef(async () => "added" as const);
+      const menuOpenRef = useRef(false);
+      useReaderKeyboard({
+        doc: { docId: "d1" } as never,
+        engineRef,
+        navRef,
+        chromeRef,
+        bookmarkToggleRef,
+        isFocusMode: false,
+        toggleFocusMode: vi.fn(),
+        exitFocusMode: vi.fn(),
+        lineFocusOpen: false,
+        toggleLineFocus: vi.fn(),
+        panel: null,
+        closePanel: vi.fn(),
+        togglePanel: vi.fn(),
+        menuOpenRef,
+        setMenu: vi.fn(),
+        toggleSearch: vi.fn(),
+        searchNext: vi.fn(),
+        searchPrev: vi.fn(),
+        goBack: vi.fn(),
+        goForward: vi.fn(),
+        onTextSize: vi.fn(),
+        stepChapter: vi.fn(),
+        onRotate,
+        onTogglePan,
+        clearSelection: vi.fn(),
+        ctxMenu: null,
+        clearCtxMenu: vi.fn(),
+        setShortcutsGuideOpen: vi.fn(),
+        reportNavigation: vi.fn(),
+        showNavNotice: vi.fn(),
+        announceBookmark: vi.fn(),
+        setChromeVisible: vi.fn(),
+      });
+      return null;
+    }
+
+    render(
+      <>
+        <KeyHarness />
+        <ReaderDock
+          chapterTitle="Chapter 1"
+          chapterMarks={[]}
+          percent={10}
+          timeLeft={null}
+          chapterTimeLeft={null}
+          finished={false}
+          scrubValue={null}
+          seeking={false}
+          pageInfo={{ page: 1, pageCount: 10 }}
+          onPrevious={vi.fn()}
+          onNext={vi.fn()}
+          onScrubStart={vi.fn()}
+          onScrubChange={vi.fn()}
+          onScrubEnd={vi.fn()}
+          onGoPage={vi.fn()}
+          pdfZoom="fit-width"
+          onZoomBy={onZoomBy}
+          onZoomMode={onZoomMode}
+          onRotate={onRotate}
+        />
+        <KeyboardShortcutsDialog open={true} onClose={vi.fn()} />
+      </>,
+    );
+
+    const zoomOut = document.querySelector('button[aria-label="Zoom out"]') as HTMLButtonElement | null;
+    const zoomIn = document.querySelector('button[aria-label="Zoom in"]') as HTMLButtonElement | null;
+    const fitBtn = document.querySelector('button[aria-label="Fit page"]') as HTMLButtonElement | null;
+    const rotBtn = document.querySelector('button[aria-label="Rotate page"]') as HTMLButtonElement | null;
+    expect(zoomOut).not.toBeNull();
+    expect(zoomIn).not.toBeNull();
+    expect(fitBtn).not.toBeNull();
+    expect(rotBtn).not.toBeNull();
+
+    act(() => {
+      zoomOut!.click();
+      zoomIn!.click();
+      fitBtn!.click();
+      rotBtn!.click();
+    });
+    expect(onZoomBy).toHaveBeenCalledWith(-1);
+    expect(onZoomBy).toHaveBeenCalledWith(1);
+    expect(onZoomMode).toHaveBeenCalledWith("fit-page");
+    expect(onRotate).toHaveBeenCalledTimes(1);
+
+    // R and H keyboard shortcuts
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true }));
+    expect(onRotate).toHaveBeenCalledTimes(2);
+    expect(onTogglePan).toHaveBeenCalledTimes(1);
+
+    // Shortcuts dialog lists R and H
+    const dialogText = document.body.textContent ?? "";
+    expect(dialogText).toContain("Rotate");
+    expect(dialogText).toContain("Hand");
   });
 });

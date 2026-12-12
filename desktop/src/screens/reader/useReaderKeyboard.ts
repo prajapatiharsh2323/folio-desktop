@@ -61,6 +61,9 @@ interface UseReaderKeyboardOptions {
 
   /** Keys 1-4: highlight the active selection in yellow/green/blue/pink. Returns true when handled. */
   onHighlightSelection?: (color: "yellow" | "green" | "blue" | "pink") => boolean | void;
+  /** PDF-only: R rotates 90° clockwise; H toggles hand/pan tool. */
+  onRotate?: () => void;
+  onTogglePan?: () => void;
   // Interactions owned by the screen
   clearSelection: () => void;
   ctxMenu: { x: number; y: number } | null;
@@ -100,6 +103,8 @@ export function useReaderKeyboard({
   onTextSize,
   stepChapter,
   onHighlightSelection,
+  onRotate,
+  onTogglePan,
   clearSelection,
   ctxMenu,
   clearCtxMenu,
@@ -274,6 +279,18 @@ export function useReaderKeyboard({
           if (event.shiftKey) searchPrev();
           else searchNext();
           break;
+        case "r":
+        case "R":
+          if (!bare || !onRotate) break;
+          event.preventDefault();
+          onRotate();
+          break;
+        case "h":
+        case "H":
+          if (!bare || !onTogglePan) break;
+          event.preventDefault();
+          onTogglePan();
+          break;
         case "1":
         case "2":
         case "3":
@@ -338,6 +355,8 @@ export function useReaderKeyboard({
     onTextSize,
     stepChapter,
     onHighlightSelection,
+    onRotate,
+    onTogglePan,
     setShortcutsGuideOpen,
     searchNext,
     searchPrev,

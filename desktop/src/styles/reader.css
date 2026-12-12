@@ -135,6 +135,36 @@
   text-align: center;
 }
 
+.folio-reader-dock__pdf-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.folio-reader-dock__ctrl-btn {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--folio-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: var(--folio-type-micro-size, 12px);
+  cursor: pointer;
+}
+
+.folio-reader-dock__ctrl-btn:hover {
+  background: var(--folio-surface-hover, rgb(128 128 128 / 0.14));
+}
+
+.folio-reader-dock__zoom-label {
+  min-width: 38px;
+  text-align: center;
+  font-size: var(--folio-type-micro-size, 12px);
+  font-variant-numeric: tabular-nums;
+}
+
 .folio-reader__canvas .readium-navigator-iframe {
   position: absolute;
   top: 0;

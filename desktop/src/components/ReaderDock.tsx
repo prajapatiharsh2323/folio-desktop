@@ -35,6 +35,11 @@ export interface ReaderDockProps {
   step?: number;
   /** Optional direct page-entry callback (PDF dock page input, P3-4). */
   onGoPage?: (page: number) => void;
+  /** Optional PDF dock controls (P3-5): zoom, fit, rotate. */
+  pdfZoom?: "fit-width" | "fit-page" | "actual" | number;
+  onZoomBy?: (direction: 1 | -1) => void;
+  onZoomMode?: (mode: "fit-width" | "fit-page") => void;
+  onRotate?: () => void;
 }
 
 const SCRUB_KEYS = new Set([
@@ -77,6 +82,10 @@ export function ReaderDock({
   pageInfo = null,
   step = 1,
   onGoPage,
+  pdfZoom,
+  onZoomBy,
+  onZoomMode,
+  onRotate,
 }: ReaderDockProps) {
   const value = scrubValue ?? percent;
   const scrubbing = useRef(false);
@@ -251,6 +260,66 @@ export function ReaderDock({
             )}
           </span>
         </div>
+
+        {(onZoomBy || onZoomMode || onRotate) && (
+          <div className="folio-reader-dock__pdf-controls" role="group" aria-label="PDF view controls">
+            {onZoomBy && (
+              <>
+                <button
+                  type="button"
+                  className="folio-reader-dock__ctrl-btn"
+                  aria-label="Zoom out"
+                  title="Zoom out (Ctrl+−)"
+                  onClick={() => onZoomBy(-1)}
+                >
+                  −
+                </button>
+                <span className="folio-reader-dock__zoom-label">
+                  {pdfZoom === "fit-width"
+                    ? "Fit W"
+                    : pdfZoom === "fit-page"
+                      ? "Fit P"
+                      : pdfZoom === "actual"
+                        ? "100%"
+                        : typeof pdfZoom === "number"
+                          ? `${Math.round(pdfZoom * 100)}%`
+                          : "Fit"}
+                </span>
+                <button
+                  type="button"
+                  className="folio-reader-dock__ctrl-btn"
+                  aria-label="Zoom in"
+                  title="Zoom in (Ctrl+=)"
+                  onClick={() => onZoomBy(1)}
+                >
+                  +
+                </button>
+              </>
+            )}
+            {onZoomMode && (
+              <button
+                type="button"
+                className="folio-reader-dock__ctrl-btn"
+                aria-label={pdfZoom === "fit-width" ? "Fit page" : "Fit width"}
+                title={pdfZoom === "fit-width" ? "Fit page" : "Fit width"}
+                onClick={() => onZoomMode(pdfZoom === "fit-width" ? "fit-page" : "fit-width")}
+              >
+                {pdfZoom === "fit-width" ? "Page" : "Width"}
+              </button>
+            )}
+            {onRotate && (
+              <button
+                type="button"
+                className="folio-reader-dock__ctrl-btn"
+                aria-label="Rotate page"
+                title="Rotate page (R)"
+                onClick={onRotate}
+              >
+                ↻
+              </button>
+            )}
+          </div>
+        )}
 
         <button
           type="button"

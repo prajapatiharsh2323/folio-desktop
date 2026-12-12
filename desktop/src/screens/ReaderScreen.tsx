@@ -521,6 +521,21 @@ export function ReaderScreen() {
     }
   }, []);
 
+  const handleRotatePage = useCallback(() => {
+    const curr = pdfPrefsRef.current;
+    if (!curr) return;
+    const nextRotation = ((curr.rotation + 90) % 360) as PdfReaderPrefs["rotation"];
+    handlePdfPrefsChange({ ...curr, rotation: nextRotation });
+  }, [handlePdfPrefsChange]);
+
+  const handleTogglePan = useCallback(() => {
+    const curr = pdfPrefsRef.current;
+    if (!curr) return;
+    const nextPan = !curr.pan;
+    handlePdfPrefsChange({ ...curr, pan: nextPan });
+    showNavNotice(nextPan ? "Hand tool on" : "Hand tool off");
+  }, [handlePdfPrefsChange, showNavNotice]);
+
   const handlePdfReset = useCallback(async () => {
     const manager = getLibraryManager();
     if (docIdRef.current) await manager.pdfPrefs.removeDocOverride(docIdRef.current);
@@ -907,6 +922,8 @@ export function ReaderScreen() {
       void toggleHighlight(color, sel);
       return true;
     },
+    onRotate: isPdf ? handleRotatePage : undefined,
+    onTogglePan: isPdf ? handleTogglePan : undefined,
     clearSelection: () => {
       setSelection(null);
       engineRef.current?.clearSelection?.();
@@ -1257,6 +1274,10 @@ export function ReaderScreen() {
             pageInfo={isPdf && pdfPrefs?.pageNumber === false ? null : pageInfo}
             step={dockStep}
             onGoPage={isPdf ? handleGoPage : undefined}
+            pdfZoom={isPdf ? pdfZoom : undefined}
+            onZoomBy={isPdf ? (direction) => void handleZoomBy(direction) : undefined}
+            onZoomMode={isPdf ? (mode) => void handleZoomMode(mode) : undefined}
+            onRotate={isPdf ? handleRotatePage : undefined}
           />
 
           <InBookSearchPanel

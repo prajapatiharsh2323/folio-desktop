@@ -53,6 +53,11 @@ export interface ReaderChromeProps {
   step?: number;
   /** Optional direct page-entry callback (PDF dock page input, P3-4). */
   onGoPage?: (page: number) => void;
+  /** Optional PDF dock controls (P3-5). */
+  pdfZoom?: "fit-width" | "fit-page" | "actual" | number;
+  onZoomBy?: (direction: 1 | -1) => void;
+  onZoomMode?: (mode: "fit-width" | "fit-page") => void;
+  onRotate?: () => void;
 }
 
 /**
@@ -97,6 +102,10 @@ export function ReaderChrome({
   pageInfo,
   step,
   onGoPage,
+  pdfZoom,
+  onZoomBy,
+  onZoomMode,
+  onRotate,
 }: ReaderChromeProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -321,6 +330,10 @@ export function ReaderChrome({
           pageInfo={pageInfo}
           step={step}
           onGoPage={onGoPage}
+          pdfZoom={pdfZoom}
+          onZoomBy={onZoomBy}
+          onZoomMode={onZoomMode}
+          onRotate={onRotate}
         />
       </div>
 

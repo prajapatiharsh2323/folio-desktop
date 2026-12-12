@@ -33,7 +33,10 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["T"], description: "Open Table of Contents & Workspace" },
       { keys: ["Ctrl", "F"], description: "Search in book" },
       { keys: ["Ctrl", "B"], description: "Toggle bookmark at current position" },
+      { keys: ["1–4"], description: "Highlight active selection" },
       { keys: ["Ctrl", "="], description: "Larger text (Ctrl+− smaller · Ctrl+0 reset)" },
+      { keys: ["R"], description: "Rotate PDF page 90°" },
+      { keys: ["H"], description: "Toggle Hand / pan tool (PDF)" },
     ],
   },
   {
