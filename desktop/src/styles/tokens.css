@@ -3,6 +3,11 @@
    equality against tests/fixtures/tokens.json. */
 
 :root {
+  /* Folio owns its palette: declare the scheme so the webview never applies
+     browser auto-darkening on top of the tokens (which inverts surfaces and
+     makes dark-mode screenshots lie). */
+  color-scheme: light;
+
   /* ---- App UI · light palette (03 §2) ---- */
   --folio-canvas: #F7F6F1;
   --folio-surface: #FFFEFB;
@@ -141,6 +146,7 @@
 
 /* ---- App UI · dark palette (03 §2) — never pure black ---- */
 [data-theme="dark"] {
+  color-scheme: dark;
   --folio-canvas: #141713;
   --folio-surface: #1C211C;
   --folio-surface-subtle: #242B24;
