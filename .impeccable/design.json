@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T13:05:00Z",
+  "title": "Design System: Folio Desktop",
+  "extensions": {
+    "colorMeta": {
+      "canvas": { "role": "neutral", "displayName": "Paper Canvas", "canonical": "#F7F6F1", "tonalRamp": ["#24251F", "#33342D", "#4A4B42", "#63645B", "#828379", "#A6A79C", "#D0D0C5", "#F7F6F1"] },
+      "surface": { "role": "neutral", "displayName": "Page Surface", "canonical": "#FFFEFB", "tonalRamp": ["#242420", "#34342F", "#4B4B45", "#65655E", "#85857C", "#A9A9A0", "#D6D5CC", "#FFFEFB"] },
+      "ink": { "role": "neutral", "displayName": "Deep Ink", "canonical": "#22251F", "tonalRamp": ["#22251F", "#3A3E35", "#565A50", "#767A6F", "#979B90", "#B9BDB3", "#DCDED6", "#F5F6F1"] },
+      "evergreen": { "role": "primary", "displayName": "Evergreen", "canonical": "#355847", "tonalRamp": ["#0F1B15", "#1B3226", "#274B39", "#355847", "#4F7562", "#7A9A89", "#AFC4B8", "#E3EDE7"] },
+      "accent-container": { "role": "primary", "displayName": "Sage Wash", "canonical": "#E2EAE1", "tonalRamp": ["#1E271F", "#2B3C2F", "#3F5545", "#5A7361", "#7C9483", "#A9BEAD", "#C9D8C9", "#E2EAE1"] },
+      "swatch-yellow": { "role": "tertiary", "displayName": "Marginalia Yellow", "canonical": "#FFF3B0", "tonalRamp": ["#4A4113", "#6E6120", "#948330", "#BAA642", "#DCC85E", "#F3E289", "#FCEFB0", "#FFF3B0"] },
+      "danger": { "role": "secondary", "displayName": "Oxide Red", "canonical": "#A44C43", "tonalRamp": ["#3A1714", "#5C241E", "#7C3129", "#A44C43", "#C37066", "#DC9B93", "#EFC9C4", "#F6E4E1"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display Serif", "purpose": "Product voice: empty states, onboarding questions, wordmark, collection names." },
+      "title": { "displayName": "Title", "purpose": "Screen titles in the toolbar and panel headers." },
+      "body": { "displayName": "Body", "purpose": "Prose, explanations, empty-state copy." },
+      "body-strong": { "displayName": "Body Strong", "purpose": "Row primary text, buttons, navigation — the workhorse weight." },
+      "label": { "displayName": "Label", "purpose": "Chips, metadata, helper copy, authors." },
+      "micro": { "displayName": "Micro", "purpose": "Overline metadata and counts; never functional labels." }
+    },
+    "shadows": [
+      { "name": "ambient-rest", "value": "0 4px 14px rgba(0,0,0,0.06)", "purpose": "Optional soft lift for cards in the redesign; never on hairline list rows." },
+      { "name": "menu", "value": "0 4px 14px rgba(0,0,0,0.08)", "purpose": "Popovers, sort menus, context menus." },
+      { "name": "panel", "value": "0 8px 24px rgba(0,0,0,0.18)", "purpose": "Right panels, command palette, floating selection toolbar." },
+      { "name": "dialog", "value": "0 16px 48px rgba(20,23,19,0.18)", "purpose": "Centered dialogs — the highest layer." },
+      { "name": "reader-chrome", "value": "0 8px 24px rgba(20,23,19,0.25)", "purpose": "Reader top bar and bottom dock over a dark page." }
+    ],
+    "motion": [
+      { "name": "hover", "value": "140ms ease", "purpose": "Hover, focus, chip press scale to 0.97." },
+      { "name": "panel", "value": "220ms cubic-bezier(.2,.7,.2,1)", "purpose": "Panel and dialog enter/exit." },
+      { "name": "page", "value": "300ms", "purpose": "Navigator-owned page turn; never dim the page." }
+    ],
+    "breakpoints": [
+      { "name": "sidebar-collapse", "value": "899.98px" },
+      { "name": "narrow-panels", "value": "820px" },
+      { "name": "narrow-toolbar", "value": "760px" },
+      { "name": "compact", "value": "520px" },
+      { "name": "short-window", "value": "639px (height)" }
+    ],
+    "readerThemes": {
+      "light": { "bg": "#FAFAF7", "text": "#1C1B19", "chrome": "rgba(255,254,251,.92)" },
+      "paper": { "bg": "#F4ECD8", "text": "#3B3226", "chrome": "rgba(244,236,216,.94)" },
+      "dark": { "bg": "#121214", "text": "#E6E3DC", "chrome": "rgba(18,18,20,.92)" },
+      "true-black": { "bg": "#000000", "text": "#C8C4BC", "chrome": "rgba(0,0,0,.92)" }
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single saturated action on a screen (Import a file, Continue, Save).",
+      "html": "<button class=\"ds-btn-primary\">Import a file</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:50px;padding:0 20px;border:none;border-radius:8px;background:var(--folio-accent,#355847);color:var(--folio-on-accent,#FFFDF7);font:500 15px/22px 'Segoe UI',-apple-system,Roboto,sans-serif;cursor:pointer;transition:background 140ms ease,color 140ms ease}.ds-btn-primary:hover{background:#2C4A3B}.ds-btn-primary:active{background:var(--folio-accent-pressed,#294638)}.ds-btn-primary:focus-visible{outline:2px solid var(--folio-focus,#355847);outline-offset:2px}.ds-btn-primary:disabled{opacity:.45;cursor:not-allowed}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Hairline-outlined companion action beside a primary.",
+      "html": "<button class=\"ds-btn-secondary\">Restore backup</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:50px;padding:0 20px;border:1px solid var(--folio-border-control,#8A897C);border-radius:8px;background:transparent;color:var(--folio-text-primary,#22251F);font:500 15px/22px 'Segoe UI',-apple-system,Roboto,sans-serif;cursor:pointer;transition:background 140ms ease,border-color 140ms ease}.ds-btn-secondary:hover{background:var(--folio-surface-subtle,#F1F0E9)}.ds-btn-secondary:focus-visible{outline:2px solid var(--folio-focus,#355847);outline-offset:2px}"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Radio-style filter pill in the library toolbar; selected chips take the sage wash.",
+      "html": "<div class=\"ds-chip-row\"><button class=\"ds-chip is-on\" aria-pressed=\"true\">All</button><button class=\"ds-chip\" aria-pressed=\"false\">#essays</button><button class=\"ds-chip\" aria-pressed=\"false\">Winter reading</button></div>",
+      "css": ".ds-chip-row{display:flex;gap:8px}.ds-chip{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 16px;border:1px solid var(--folio-border,#E1E0D6);border-radius:9999px;background:transparent;color:var(--folio-text-secondary,#676A61);font:500 13px/18px 'Segoe UI',-apple-system,Roboto,sans-serif;cursor:pointer;transition:background 140ms ease,color 140ms ease,transform 140ms ease}.ds-chip:hover{background:var(--folio-surface-subtle,#F1F0E9);color:var(--folio-text-primary,#22251F)}.ds-chip:active{transform:scale(.97)}.ds-chip.is-on{background:var(--folio-accent-container,#E2EAE1);border-color:transparent;color:var(--folio-text-primary,#22251F)}"
+    },
+    {
+      "name": "Sidebar Navigation Item",
+      "kind": "nav",
+      "refersTo": "sidebar-item",
+      "description": "232px rail pill; active item is the sage wash, never a coloured border.",
+      "html": "<nav class=\"ds-nav\"><button class=\"ds-nav-item is-on\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M4 4h6v12H4zM10 4h6v12h-6z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/></svg><span>Library</span></button><button class=\"ds-nav-item\"><span>Notes</span></button></nav>",
+      "css": ".ds-nav{width:232px;display:flex;flex-direction:column;gap:4px;padding:24px 12px;background:var(--folio-surface,#FFFEFB);border-right:1px solid var(--folio-border,#E1E0D6)}.ds-nav-item{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 16px;border:none;border-radius:9999px;background:transparent;color:var(--folio-text-secondary,#676A61);font:500 15px/22px 'Segoe UI',-apple-system,Roboto,sans-serif;cursor:pointer;transition:background 140ms ease,color 140ms ease}.ds-nav-item:hover{background:var(--folio-surface-subtle,#F1F0E9);color:var(--folio-text-primary,#22251F)}.ds-nav-item.is-on{background:var(--folio-accent-container,#E2EAE1);color:var(--folio-text-primary,#22251F)}.ds-nav-item:focus-visible{outline:2px solid var(--folio-focus,#355847);outline-offset:2px}"
+    },
+    {
+      "name": "Book Row",
+      "kind": "card",
+      "refersTo": "cover-thumb",
+      "description": "Library list row: 56x78 cover, title/author/kind, trailing percent with a 3px progress line.",
+      "html": "<div class=\"ds-book-row\"><div class=\"ds-cover\">JB</div><div class=\"ds-book-meta\"><div class=\"ds-book-title\">The Quiet Page</div><div class=\"ds-book-sub\">A. Reader · Book</div></div><div class=\"ds-book-progress\"><span>32%</span><div class=\"ds-track\"><i style=\"width:32%\"></i></div></div></div>",
+      "css": ".ds-book-row{display:flex;align-items:center;gap:16px;width:100%;min-height:56px;padding:12px 16px;border-bottom:1px solid var(--folio-border,#E1E0D6);background:transparent;transition:background 140ms ease}.ds-book-row:hover{background:var(--folio-surface-subtle,#F1F0E9)}.ds-cover{width:56px;height:78px;border-radius:4px;background:#D8DDD0;color:#3A4038;display:grid;place-items:center;font:600 15px/1 Georgia,serif}.ds-book-meta{flex:1;min-width:0}.ds-book-title{font:500 15px/22px 'Segoe UI',-apple-system,Roboto,sans-serif;color:var(--folio-text-primary,#22251F);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-book-sub{font:500 13px/18px 'Segoe UI',-apple-system,Roboto,sans-serif;color:var(--folio-text-secondary,#676A61)}.ds-book-progress{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font:500 12px/16px 'Segoe UI',-apple-system,Roboto,sans-serif;color:var(--folio-text-muted,#87897F)}.ds-track{width:64px;height:3px;border-radius:9999px;background:var(--folio-border,#E1E0D6);overflow:hidden}.ds-track i{display:block;height:100%;background:var(--folio-accent,#355847)}"
+    },
+    {
+      "name": "Right Panel",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Right-anchored sheet replacement (Contents, Appearance, Details) with pinned footer.",
+      "html": "<aside class=\"ds-panel\"><header><h2 class=\"ds-panel-title\">Appearance</h2><button class=\"ds-panel-close\" aria-label=\"Close panel\">×</button></header><div class=\"ds-panel-body\"><p>Typeface, size, spacing and margins for this book.</p></div><footer><button class=\"ds-btn-primary\">Done</button></footer></aside>",
+      "css": ".ds-panel{position:fixed;top:0;right:0;bottom:0;width:360px;display:flex;flex-direction:column;background:var(--folio-surface,#FFFEFB);color:var(--folio-text-primary,#22251F);border-left:1px solid var(--folio-border,#E1E0D6);border-radius:16px 0 0 16px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:24px}.ds-panel header{display:flex;align-items:center;justify-content:space-between}.ds-panel-title{font:600 22px/28px 'Segoe UI',-apple-system,Roboto,sans-serif;margin:0}.ds-panel-close{width:48px;height:48px;border:none;border-radius:8px;background:transparent;color:var(--folio-text-secondary,#676A61);font-size:20px;cursor:pointer}.ds-panel-close:hover{background:var(--folio-surface-subtle,#F1F0E9)}.ds-panel-body{flex:1;overflow:auto;font:400 15px/22px 'Segoe UI',-apple-system,Roboto,sans-serif;color:var(--folio-text-secondary,#676A61)}.ds-panel footer{display:flex;justify-content:flex-end;padding-top:16px}"
+    },
+    {
+      "name": "Dialog",
+      "kind": "custom",
+      "refersTo": "dialog",
+      "description": "Centered confirmation on the raised surface; the only place brighter than the page.",
+      "html": "<div class=\"ds-dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"ds-dlg-t\"><h2 id=\"ds-dlg-t\">Remove this book?</h2><p>Its highlights and notes will be deleted too.</p><div class=\"ds-dialog-actions\"><button class=\"ds-btn-secondary\">Cancel</button><button class=\"ds-btn-danger\">Remove</button></div></div>",
+      "css": ".ds-dialog{width:min(560px,calc(100vw - 64px));padding:24px;border-radius:24px;background:var(--folio-surface-raised,#FFFFFF);box-shadow:0 16px 48px rgba(20,23,19,.18);color:var(--folio-text-primary,#22251F);font:400 15px/22px 'Segoe UI',-apple-system,Roboto,sans-serif}.ds-dialog h2{font:600 22px/28px 'Segoe UI',-apple-system,Roboto,sans-serif;margin:0 0 8px}.ds-dialog p{margin:0;color:var(--folio-text-secondary,#676A61)}.ds-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}.ds-btn-danger{height:50px;padding:0 20px;border:1px solid var(--folio-danger,#A44C43);border-radius:8px;background:transparent;color:var(--folio-danger,#A44C43);font:500 15px/22px 'Segoe UI',sans-serif;cursor:pointer}.ds-btn-danger:hover{background:var(--folio-danger-container,#F6E4E1);color:var(--folio-on-danger-container,#5C241E)}"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "50px quiet-surface field; hairline strengthens on hover, evergreen on focus.",
+      "html": "<input class=\"ds-field\" type=\"search\" placeholder=\"Search library\" aria-label=\"Search library\">",
+      "css": ".ds-field{height:50px;padding:0 16px;border:1px solid var(--folio-border,#E1E0D6);border-radius:12px;background:var(--folio-surface-subtle,#F1F0E9);color:var(--folio-text-primary,#22251F);font:400 15px/22px 'Segoe UI',-apple-system,Roboto,sans-serif;transition:border-color 140ms ease}.ds-field::placeholder{color:var(--folio-text-secondary,#676A61)}.ds-field:hover{border-color:var(--folio-border-control,#8A897C)}.ds-field:focus{outline:2px solid var(--folio-focus,#355847);outline-offset:2px;border-color:var(--folio-accent,#355847)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Reading Room",
+    "overview": "Folio is a room built around a page. Covers, headings and controls are furniture placed with care, and then asked to be quiet: the canvas is warm paper (#F7F6F1), the ink is deep olive-black (#22251F), and structure comes from 1 px hairlines rather than boxes inside boxes. Nothing in the frame is allowed to be louder than the text the reader opened the app to read. The craft is editorial rather than app-like: titles sit in a real serif (Georgia, 28/34, 600); everything else is a restrained Segoe UI scale that is small on purpose. Colour appears only as an event. Two colour systems live side by side and are never swapped: app chrome and reader canvas.",
+    "keyCharacteristics": [
+      "Warm paper canvas, near-white surface, 1 px hairline structure.",
+      "Evergreen as the single saturated accent; sage #E2EAE1 for selection.",
+      "Serif display voice over a compact neutral sans scale.",
+      "Flat by construction, with shadows reserved for things that genuinely float.",
+      "Motion that reports state in 140 ms and never performs (no bounce, no spring).",
+      "Deliberate contrast: true black belongs to reading, never to the app frame."
+    ],
+    "rules": [
+      { "name": "The One Event Rule", "body": "Exactly one saturated colour may appear on a screen: the evergreen action. If two saturated things compete, one of them is a mistake.", "section": "colors" },
+      { "name": "The Two Palettes Rule", "body": "App chrome uses chrome tokens; the reading column uses reading theme tokens. A panel is always chrome. Never tint the frame with a reading theme, and never tint the page with the evergreen.", "section": "colors" },
+      { "name": "The Serif Quotation Rule", "body": "Serif type quotes the product; sans type operates the product. Never set a button or control in the serif.", "section": "typography" },
+      { "name": "The Overlay-Only Rule", "body": "If an element can be reached by scrolling rather than floating, it gets a hairline, not a shadow.", "section": "elevation" },
+      { "name": "The Rectangle Rule", "body": "Books and pages stay rectangular and square-cornered in character: no inner rounded card-in-card nesting, no rounded images, no decorative blobs.", "section": "shapes" }
+    ],
+    "dos": [
+      "Do keep the evergreen accent to one event per screen, and use the sage wash #E2EAE1 for selected/current instead of inventing a colour.",
+      "Do build structure with 1 px hairlines and tonal steps before reaching for a shadow.",
+      "Do set display names and empty-state titles in Georgia at 28/34 600, and everything operational in Segoe UI at 15 px or below.",
+      "Do keep interactive targets at 48 px and hit the 2 px evergreen focus ring on every focusable element.",
+      "Do animate state in 140 ms (hover), 220 ms (panels, cubic-bezier(.2,.7,.2,1)) and let the navigator own page turns at 300 ms.",
+      "Do keep the reader canvas on reading-theme tokens with the chrome on chrome tokens, and honour a per-document appearance override."
+    ],
+    "donts": [
+      "Don't use pure black or near-black for the app frame — dark chrome is #141713; #000000 exists only in the reader's True black theme.",
+      "Don't spend --folio-text-muted (#87897F, 3.4:1) on anything a user must read or click.",
+      "Don't introduce a second saturated colour, gradients, glassmorphism, or emoji as UI.",
+      "Don't round content: covers are 4 px, the reader page is square, and a card never nests inside a rounded card.",
+      "Don't add bounce, spring, parallax, or idle animation; add no sound at all.",
+      "Don't restyle, resize or re-colour the reading surface itself (14–32 px type, 1.3–2.4 line spacing, 12–64 px margins, five theme hexes)."
+    ]
+  }
+}
