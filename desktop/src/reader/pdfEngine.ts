@@ -115,6 +115,7 @@ export class PdfEngine implements ReaderEngine {
   private pageSpacing = 16;
   private initialPdfPrefs: PdfReaderPrefs | null = null;
   private pendingInitialOffset: { page: number; offset: number } | null = null;
+  private suppressPageChanging = false;
   private pendingAnchorScroll: {
     page: number;
     quote: string;
@@ -260,6 +261,21 @@ export class PdfEngine implements ReaderEngine {
     const targetPage = session.pageFromTarget(this.initial) ?? 1;
     session.goToPage(targetPage);
 
+    const decodedInitial = this.initial?.location
+      ? decodeLocation(this.initial.location, MAX_DECORATION_ANCHOR_CHARS)
+      : null;
+    const initialAnchor = decodedInitial?.anchor ?? null;
+    if (initialAnchor?.quote?.trim()) {
+      this.pendingAnchorScroll = {
+        page: targetPage,
+        quote: initialAnchor.quote,
+        prefix: initialAnchor.prefix ?? "",
+        suffix: initialAnchor.suffix ?? "",
+      };
+      this.pendingInitialOffset = null;
+    }
+
+    this.suppressPageChanging = true;
     const viewerHandle = await createPdfViewer({
       container: scroll,
       viewer: viewerEl,
@@ -269,14 +285,18 @@ export class PdfEngine implements ReaderEngine {
         resolvePagesInit();
       },
       onPageChanging: (pageNumber) => {
-        if (this.destroyed || !this.session) return;
+        if (this.destroyed || !this.session || this.suppressPageChanging) return;
         this.session.goToPage(pageNumber);
         this.emitLocator();
       },
       onPageRendered: (pageNumber) => {
         if (this.destroyed) return;
         this.repaintPageDecorations(pageNumber);
-        if (this.pendingInitialOffset && this.pendingInitialOffset.page === pageNumber) {
+        if (
+          !this.pendingAnchorScroll &&
+          this.pendingInitialOffset &&
+          this.pendingInitialOffset.page === pageNumber
+        ) {
           const pending = this.pendingInitialOffset;
           this.pendingInitialOffset = null;
           const pageEl = this.viewerHandle?.getPageElement(pageNumber);
@@ -330,8 +350,17 @@ export class PdfEngine implements ReaderEngine {
     } else {
       await this.applyPrefs(this.prefs);
     }
+    this.suppressPageChanging = false;
+    session.goToPage(targetPage);
     if (targetPage > 1) {
       viewerHandle.currentPageNumber = targetPage;
+      viewerHandle.scrollPageIntoView(targetPage);
+    }
+    if (this.pendingAnchorScroll && this.pendingAnchorScroll.page === targetPage) {
+      const pending = this.pendingAnchorScroll;
+      if (this.scrollToAnchoredMatch(pending.page, pending.quote, pending.prefix, pending.suffix)) {
+        this.pendingAnchorScroll = null;
+      }
     }
 
     // ---- events ----
@@ -1400,13 +1429,14 @@ export class PdfEngine implements ReaderEngine {
   private applyViewerModes(): void {
     const handle = this.viewerHandle;
     if (!handle) return;
+    const keepPage = this.session?.page ?? handle.currentPageNumber;
     // ScrollMode: VERTICAL = 0, PAGE = 3
     const wantScroll = this.prefs.flow === "paginated" ? 3 : 0;
     if (handle.scrollMode !== wantScroll) handle.scrollMode = wantScroll;
 
     // SpreadMode: NONE = 0, ODD = 1, EVEN = 2
     // Auto shows two pages only when each stays readable (>= 85% of actual size).
-    const currentPage = handle.currentPageNumber || 1;
+    const currentPage = keepPage || 1;
     const rawPt = this.session?.pageSize(currentPage)?.width ?? 612;
     const actualCssWidth = rawPt * (96 / 72);
     const neededWidth = 2 * actualCssWidth * 0.85 + this.pageSpacing + 32;
@@ -1418,6 +1448,9 @@ export class PdfEngine implements ReaderEngine {
 
     if (handle.pagesRotation !== this.rotation) {
       handle.pagesRotation = this.rotation;
+    }
+    if (keepPage > 1 && handle.currentPageNumber !== keepPage) {
+      handle.currentPageNumber = keepPage;
     }
   }
 

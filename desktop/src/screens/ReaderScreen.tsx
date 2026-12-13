@@ -45,6 +45,7 @@ import type {
 import { flushAndClose } from "../lib/lifecycle";
 import { formatTimeLeft, formatChapterTimeLeft } from "../reader/pace";
 import { hrefOf, sameLocation } from "../reader/locatorCodec";
+import { pageFromHref } from "../pdf/pdfLayout";
 import { resolveReaderTheme, scrimAlpha } from "../reader/readerThemes";
 import { setFullscreen, exitFullscreen } from "../lib/fullscreen";
 import { isTauri, KeepAwakeController } from "../reader/keepAwake";
@@ -442,6 +443,10 @@ export function ReaderScreen() {
   // PDF settings live in an additive desktop-only file; EPUB typography keeps
   // using the schema-1 per-doc override. Neither format touches the other.
   const savedPdfPrefsRef = useRef<string | null>(null);
+  const docProgressLocationRef = useRef<string | null | undefined>(null);
+  docProgressLocationRef.current = doc?.progress?.location;
+  const requestOverrideRef = useRef(false);
+  requestOverrideRef.current = Boolean(request?.location || request?.anchor);
 
   useEffect(() => {
     let cancelled = false;
@@ -458,7 +463,10 @@ export function ReaderScreen() {
     ])
       .then(([next, savedPos]) => {
         if (cancelled) return;
-        initialPageOffsetRef.current = savedPos ? savedPos.offset : null;
+        const hasOverride = requestOverrideRef.current;
+        const progressPage = pageFromHref(docProgressLocationRef.current);
+        initialPageOffsetRef.current =
+          !hasOverride && savedPos && progressPage === savedPos.page ? savedPos.offset : null;
         savedPdfPrefsRef.current = JSON.stringify(next);
         setPdfPrefs(next);
         setPdfZoom(next.zoom === "actual" ? 1 : next.zoom);

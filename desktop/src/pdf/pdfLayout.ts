@@ -332,7 +332,8 @@ export function stepZoom(
 /** "page-N" ↔ N (plan §5: PDF chapter hrefs and progress locations share this
  *  form; anything else is not a PDF page locator). */
 export function pageFromHref(href: string | null | undefined): number | null {
-  const match = /^page-(\d+)$/.exec((href ?? "").split("#")[0]);
+  const base = (href ?? "").split("#")[0].split("?")[0];
+  const match = /^page-(\d+)$/.exec(base);
   return match ? Number(match[1]) : null;
 }
 

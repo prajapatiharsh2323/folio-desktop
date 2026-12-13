@@ -904,4 +904,112 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     await engine.destroy();
     container.remove();
   });
+
+  it("opens at the highlighted page and scrolls to the highlight when opened from Notes (page-N?q=...)", async () => {
+    const { pageFromHref } = await import("../src/pdf/pdfLayout");
+    expect(pageFromHref("page-4?q=target%20phrase&b=before%20&a=%20after")).toBe(4);
+
+    // Simulate PDFViewer firing pagechanging(1) when scrollMode/scale are set during open()
+    const adapter = await import("../src/pdf/pdfjsAdapter");
+    const origCreate = vi.mocked(adapter.createPdfViewer).getMockImplementation()!;
+    vi.mocked(adapter.createPdfViewer).mockImplementationOnce(async (opts) => {
+      const handle = await origCreate(opts);
+      const origDesc = Object.getOwnPropertyDescriptor(handle, "scrollMode")!;
+      Object.defineProperty(handle, "scrollMode", {
+        get: origDesc.get,
+        set(v: number) {
+          origDesc.set!.call(this, v);
+          opts.onPageChanging?.(1);
+        },
+        configurable: true,
+      });
+      return handle;
+    });
+
+    const engine = new PdfEngine(
+      new Uint8Array([1, 2, 3]),
+      BASE_PREFS,
+      {
+        location: "page-4?q=target%20phrase&b=before%20&a=%20after",
+      },
+      DEFAULT_PDF_READER_PREFS,
+    );
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    await engine.open(container);
+    const scrollEl = container.querySelector(".folio-pdf-scroll") as HTMLDivElement;
+    Object.defineProperty(scrollEl, "clientHeight", { value: 400, configurable: true });
+    scrollEl.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 600, height: 400, right: 600, bottom: 400 }) as DOMRect;
+    scrollEl.scrollTop = 0;
+
+    expect(engine.currentLocator()?.page).toBe(4);
+    expect((triggerEvents.handle as { currentPageNumber: number }).currentPageNumber).toBe(4);
+
+    // When page 4's text layer renders, it should scroll to the highlighted phrase
+    const page4El = document.createElement("div");
+    page4El.className = "page";
+    page4El.dataset.pageNumber = "4";
+    const tl = document.createElement("div");
+    tl.className = "textLayer";
+    const span = document.createElement("span");
+    span.textContent = "before target phrase after";
+    tl.appendChild(span);
+    page4El.appendChild(tl);
+    (triggerEvents.handle as { getPageElement: (p: number) => HTMLElement | null }).getPageElement =
+      (p) => (p === 4 ? page4El : null);
+
+    const origCreateRange = document.createRange.bind(document);
+    const spy = vi.spyOn(document, "createRange").mockImplementation(() => {
+      const r = origCreateRange();
+      r.getBoundingClientRect = () =>
+        ({ left: 40, top: 700, width: 100, height: 20, right: 140, bottom: 720 }) as DOMRect;
+      return r;
+    });
+
+    try {
+      triggerEvents.onTextLayerRendered?.(4);
+      // Centered: 700 - 400/2 + 20/2 = 510
+      expect(scrollEl.scrollTop).toBe(510);
+    } finally {
+      spy.mockRestore();
+      await engine.destroy();
+      container.remove();
+    }
+  });
+
+  it("resumes at the last-left page and offset even when viewer emits pagechanging(1) during open", async () => {
+    const adapter = await import("../src/pdf/pdfjsAdapter");
+    const origCreate = vi.mocked(adapter.createPdfViewer).getMockImplementation()!;
+    vi.mocked(adapter.createPdfViewer).mockImplementationOnce(async (opts) => {
+      const handle = await origCreate(opts);
+      const origDesc = Object.getOwnPropertyDescriptor(handle, "scrollMode")!;
+      Object.defineProperty(handle, "scrollMode", {
+        get: origDesc.get,
+        set(v: number) {
+          origDesc.set!.call(this, v);
+          opts.onPageChanging?.(1);
+        },
+        configurable: true,
+      });
+      return handle;
+    });
+
+    const engine = new PdfEngine(
+      new Uint8Array([1, 2, 3]),
+      BASE_PREFS,
+      { location: "page-3", percent: 0.5 },
+      DEFAULT_PDF_READER_PREFS,
+      0.4,
+    );
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    await engine.open(container);
+
+    expect(engine.currentLocator()?.page).toBe(3);
+    expect((triggerEvents.handle as { currentPageNumber: number }).currentPageNumber).toBe(3);
+
+    await engine.destroy();
+    container.remove();
+  });
 });
