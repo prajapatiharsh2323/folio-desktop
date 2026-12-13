@@ -1,3 +1,42 @@
+## Checkpoint — design tooling + product/visual truth (2026-12-13)
+
+The redesign toolchain is installed and verified on this Linux host, and the two
+missing root documents now exist. Nothing is committed.
+
+- **Skills (project scope):** Impeccable 4.13.11 (`.opencode/skills/impeccable/` +
+  `/impeccable` command), UI/UX Pro Max (`.agents/skills/ui-ux-pro-max/`,
+  `skills-lock.json`), frontend-design (`.agents/skills/frontend-design/`). All three
+  are advertised in a session started in this repo; `ui-styling` (shadcn) was
+  deliberately not installed.
+- **Playwright MCP:** global `~/.config/opencode/opencode.json`, server
+  `/data/home/.npm-global/bin/playwright-mcp` bound to the Playwright-bundled Chromium
+  (`--executable-path ~/.cache/ms-playwright/chromium-1259/chrome-linux64/chrome`),
+  headed so it also shows on the sandbox desktop. Verified: navigate → resize →
+  screenshot.
+- **New records:** [`PRODUCT.md`](../../PRODUCT.md) (product truth, schema 1),
+  [`DESIGN.md`](../../DESIGN.md) (incumbent token system, 8 canonical sections),
+  [`.impeccable/design.json`](../../.impeccable/design.json) (sidecar),
+  [`.impeccable/live/config.json`](../../.impeccable/live/config.json), and
+  [`docs/design/REDESIGN-SCOPE.md`](../design/REDESIGN-SCOPE.md) (presentation-only
+  guardrail: CSS + presentation JSX, no state/hooks/handlers/stores/features).
+- **Harness:** `desktop/node_modules` installed with **pnpm 11.29.1**
+  (`--frozen-lockfile`, lockfile untouched); `npx -y pnpm@11 exec vite --port 5183`
+  serves the browser build, where Library/Notes/Collections/Insights/Settings and
+  onboarding all render without the Tauri backend.
+- **Gates on this tree after the only code change:** `tsc -b` clean, Vitest
+  **820/820 in 107 files**, `vite build` OK, `tests/tokens.test.ts` 3/3.
+- **Only code change:** `desktop/src/styles/tokens.css` now declares
+  `color-scheme: light` on `:root` and `color-scheme: dark` on `[data-theme="dark"]`.
+  Without it, Chromium auto-darkens the page whenever `prefers-color-scheme: dark`
+  is set and the rendered palette contradicts the tokens (a light sage pill on a dark
+  canvas), which made dark-mode screenshots unreliable. Theme checks must drive
+  `localStorage["folio.theme-setting"]` + reload (or Settings → Appearance), not
+  `browser_emulate_media`.
+
+**Exact next action:** run `/impeccable critique` (or `shape`) on the Library surface
+with `docs/design/REDESIGN-SCOPE.md` in context, capture the before-screenshots first,
+then work surface by surface; do not touch reader typography ranges.
+
 ## Checkpoint — installed-build verification (2026-11-27)
 
 The 2026-11-22 NSIS artifact was installed for real on this host (Folio was
