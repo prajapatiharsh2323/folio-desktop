@@ -606,10 +606,7 @@ async function readUserData(fs: FileStore, root: string): Promise<UserDataSnapsh
     rawAnchors?.anchors && typeof rawAnchors.anchors === "object"
       ? (rawAnchors.anchors as Record<string, PdfHighlightAnchor>)
       : undefined;
-  const rawPdfPrefs = asRecordMap(
-    await readOptionalJson(fs, L.pdfPrefs(root)),
-    "pdf-prefs.json",
-  );
+  const rawPdfPrefs = asRecordMap(await readOptionalJson(fs, L.pdfPrefs(root)), "pdf-prefs.json");
   return {
     annotations: asArray(
       await readOptionalJson(fs, L.annotations(root)),

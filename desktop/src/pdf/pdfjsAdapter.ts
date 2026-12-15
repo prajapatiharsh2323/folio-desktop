@@ -240,9 +240,7 @@ export async function loadPdfViewer(): Promise<{
  * and annotation editing disabled. External links are intercepted and routed
  * through `onExternalLink` (which callers gate to http/https).
  */
-export async function createPdfViewer(
-  options: CreatePdfViewerOptions,
-): Promise<PdfViewerHandle> {
+export async function createPdfViewer(options: CreatePdfViewerOptions): Promise<PdfViewerHandle> {
   const { lib, viewerMod } = await loadPdfViewer();
   const eventBus = new viewerMod.EventBus();
   const linkService = new viewerMod.PDFLinkService({
@@ -284,9 +282,9 @@ export async function createPdfViewer(
   linkService.setViewer(viewer);
 
   const onLinkClick = (e: MouseEvent) => {
-    const anchor = (e.target as HTMLElement | null)?.closest?.("a[href]") as
-      | HTMLAnchorElement
-      | null;
+    const anchor = (e.target as HTMLElement | null)?.closest?.(
+      "a[href]",
+    ) as HTMLAnchorElement | null;
     if (!anchor) return;
     const href = anchor.getAttribute("href");
     if (!href || href.startsWith("#")) return;
@@ -304,8 +302,7 @@ export async function createPdfViewer(
   options.viewer.addEventListener("click", onLinkClick);
 
   const onPagesInit = () => options.onPagesInit?.();
-  const onPageChanging = (evt: { pageNumber: number }) =>
-    options.onPageChanging?.(evt.pageNumber);
+  const onPageChanging = (evt: { pageNumber: number }) => options.onPageChanging?.(evt.pageNumber);
   const onPageRendered = (evt: { pageNumber: number; source: { div?: HTMLElement } }) => {
     if (evt.source?.div) options.onPageRendered?.(evt.pageNumber, evt.source.div);
   };

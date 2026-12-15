@@ -184,3 +184,11 @@
 .folio-pdf[data-pdf-direction="rtl"] .pdfViewer .spread .page {
   direction: ltr;
 }
+
+.folio-pdf:not(.folio-pdf--paginated) .pdfViewer .page {
+  margin-top: 0;
+  margin-bottom: var(--pdf-page-spacing, 12px);
+}
+.folio-pdf:not(.folio-pdf--paginated) .pdfViewer .spread .page {
+  margin-block: calc(var(--pdf-page-spacing, 12px) / 2);
+}

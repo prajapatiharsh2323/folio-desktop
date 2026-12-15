@@ -22,7 +22,11 @@ const BASE_PREFS: ReadingPrefs = {
   brightness: 1,
 };
 
-function makePageEl(page: number, spans: string[], rect: { left: number; top: number; width: number; height: number }) {
+function makePageEl(
+  page: number,
+  spans: string[],
+  rect: { left: number; top: number; width: number; height: number },
+) {
   const pageEl = document.createElement("div");
   pageEl.className = "page";
   pageEl.dataset.pageNumber = String(page);
@@ -53,16 +57,18 @@ describe("PDF exact anchor capture & sidecar (P2-1)", () => {
     const viewer = document.createElement("div");
     viewer.className = "pdfViewer";
 
-    const p1 = makePageEl(
-      1,
-      ["first light here, second light there, third ", "light", " ends."],
-      { left: 0, top: 0, width: 500, height: 800 },
-    );
-    const p2 = makePageEl(
-      2,
-      ["continues on page two."],
-      { left: 0, top: 820, width: 500, height: 800 },
-    );
+    const p1 = makePageEl(1, ["first light here, second light there, third ", "light", " ends."], {
+      left: 0,
+      top: 0,
+      width: 500,
+      height: 800,
+    });
+    const p2 = makePageEl(2, ["continues on page two."], {
+      left: 0,
+      top: 820,
+      width: 500,
+      height: 800,
+    });
     viewer.append(p1.pageEl, p2.pageEl);
     container.appendChild(viewer);
     document.body.appendChild(container);
@@ -94,7 +100,10 @@ describe("PDF exact anchor capture & sidecar (P2-1)", () => {
       prefix: string;
       suffix: string;
       location: string;
-      anchor?: { quoteHash: string; parts: Array<{ page: number; start: number; end: number; quads: number[][] }> };
+      anchor?: {
+        quoteHash: string;
+        parts: Array<{ page: number; start: number; end: number; quads: number[][] }>;
+      };
     } | null> = [];
     engine.onSelection((s) => selections.push(s as never));
 
@@ -230,7 +239,7 @@ describe("PDF exact anchor capture & sidecar (P2-1)", () => {
     pageEl.className = "page";
     pageEl.dataset.pageNumber = "1";
     pageEl.getBoundingClientRect = () =>
-      ({ left: 0, top: 0, width: 500, height: 1000, right: 500, bottom: 1000 } as DOMRect);
+      ({ left: 0, top: 0, width: 500, height: 1000, right: 500, bottom: 1000 }) as DOMRect;
     // Notice: NO .textLayer yet (e.g. mid-zoom)
     const internals = engine as unknown as {
       viewerHandle: { getPageElement: (p: number) => HTMLElement | null } | null;
@@ -239,8 +248,11 @@ describe("PDF exact anchor capture & sidecar (P2-1)", () => {
     internals.viewerHandle = { getPageElement: (p) => (p === 1 ? pageEl : null) };
 
     const unlocated: Set<string>[] = [];
-    (engine as unknown as { onUnlocatedAnnotations?: (cb: (ids: Set<string>) => void) => () => void })
-      .onUnlocatedAnnotations?.((ids) => unlocated.push(new Set(ids)));
+    (
+      engine as unknown as {
+        onUnlocatedAnnotations?: (cb: (ids: Set<string>) => void) => () => void;
+      }
+    ).onUnlocatedAnnotations?.((ids) => unlocated.push(new Set(ids)));
 
     await engine.applyDecorations([
       {

@@ -284,7 +284,11 @@ describe("import pipeline", () => {
 
   it("bumps the search generation when an import writes an index (SEARCH-002)", async () => {
     const before = useSearchIndexGeneration.getState().generation;
-    const res = await importFile(lm, "indexed.txt", TE.encode("A title\n\nSome searchable words here."));
+    const res = await importFile(
+      lm,
+      "indexed.txt",
+      TE.encode("A title\n\nSome searchable words here."),
+    );
     expect(res.status).toBe("imported");
     expect(useSearchIndexGeneration.getState().generation).toBe(before + 1);
   });

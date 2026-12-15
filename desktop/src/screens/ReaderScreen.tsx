@@ -411,7 +411,9 @@ export function ReaderScreen() {
   // PDF zoom lives in the engine (session state), but the appearance panel
   // needs a reactive value to display. Zoom only changes through the panel's
   // callbacks, so a mirror here stays honest (PDF plan §8.4).
-  const [pdfZoom, setPdfZoom] = useState<"fit-width" | "fit-page" | "fit-text" | number>("fit-width");
+  const [pdfZoom, setPdfZoom] = useState<"fit-width" | "fit-page" | "fit-text" | number>(
+    "fit-width",
+  );
   useEffect(() => {
     // New document: the engine always starts at its default zoom.
     setPdfZoom("fit-width");
@@ -1245,7 +1247,9 @@ export function ReaderScreen() {
 
       <div
         className="folio-reader__scrim"
-        style={{ opacity: scrimAlpha(isPdf && pdfPrefs ? pdfPrefs.brightness : activePrefs.brightness) }}
+        style={{
+          opacity: scrimAlpha(isPdf && pdfPrefs ? pdfPrefs.brightness : activePrefs.brightness),
+        }}
         aria-hidden="true"
       />
 

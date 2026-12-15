@@ -167,7 +167,9 @@ describe("PdfAppearancePanel (P3-4 redesign)", () => {
     expect(onZoomMode).toHaveBeenCalledWith("fit-page");
 
     act(() => {
-      buttonWithText("Reset PDF settings").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      buttonWithText("Reset PDF settings").dispatchEvent(
+        new MouseEvent("click", { bubbles: true }),
+      );
     });
     expect(onReset).toHaveBeenCalledTimes(1);
   });
@@ -194,7 +196,9 @@ describe("PdfAppearancePanel (P3-4 redesign)", () => {
       />,
     );
 
-    const input = document.querySelector('input[aria-label="Go to page"]') as HTMLInputElement | null;
+    const input = document.querySelector(
+      'input[aria-label="Go to page"]',
+    ) as HTMLInputElement | null;
     expect(input).not.toBeNull();
 
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -302,10 +306,18 @@ describe("PdfAppearancePanel (P3-4 redesign)", () => {
       </>,
     );
 
-    const zoomOut = document.querySelector('button[aria-label="Zoom out"]') as HTMLButtonElement | null;
-    const zoomIn = document.querySelector('button[aria-label="Zoom in"]') as HTMLButtonElement | null;
-    const fitBtn = document.querySelector('button[aria-label="Fit page"]') as HTMLButtonElement | null;
-    const rotBtn = document.querySelector('button[aria-label="Rotate page"]') as HTMLButtonElement | null;
+    const zoomOut = document.querySelector(
+      'button[aria-label="Zoom out"]',
+    ) as HTMLButtonElement | null;
+    const zoomIn = document.querySelector(
+      'button[aria-label="Zoom in"]',
+    ) as HTMLButtonElement | null;
+    const fitBtn = document.querySelector(
+      'button[aria-label="Fit page"]',
+    ) as HTMLButtonElement | null;
+    const rotBtn = document.querySelector(
+      'button[aria-label="Rotate page"]',
+    ) as HTMLButtonElement | null;
     expect(zoomOut).not.toBeNull();
     expect(zoomIn).not.toBeNull();
     expect(fitBtn).not.toBeNull();
@@ -332,5 +344,26 @@ describe("PdfAppearancePanel (P3-4 redesign)", () => {
     const dialogText = document.body.textContent ?? "";
     expect(dialogText).toContain("Rotate");
     expect(dialogText).toContain("Hand");
+  });
+
+  it("maps numeric zoom 1 to actual without creating a duplicate custom option", () => {
+    render(
+      <PdfAppearancePanel
+        open={true}
+        prefs={{ ...DEFAULT_PDF_READER_PREFS }}
+        zoom={1}
+        onClose={vi.fn()}
+        onChange={vi.fn()}
+        onReset={vi.fn()}
+        onZoomBy={vi.fn()}
+        onZoomMode={vi.fn()}
+        onZoomActual={vi.fn()}
+      />,
+    );
+
+    const select = document.getElementById("folio-pdf-zoom-preset") as HTMLSelectElement | null;
+    expect(select).not.toBeNull();
+    expect(select!.value).toBe("actual");
+    expect(select!.querySelector('option[value="custom"]')).toBeNull();
   });
 });

@@ -49,7 +49,9 @@ export function useAnnotations({
 }: UseAnnotationsOptions) {
   /** This book's annotations — the source for bookmark state and the workspace panel. */
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
-  const [unlocatedAnnotationIds, setUnlocatedAnnotationIds] = useState<Set<string>>(() => new Set());
+  const [unlocatedAnnotationIds, setUnlocatedAnnotationIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const unlocatedUnsubRef = useRef<(() => void) | null>(null);
   const unlocatedEngineRef = useRef<ReaderEngine | null>(null);
   // Read through a ref so paint callbacks stay referentially stable: a theme
@@ -62,20 +64,17 @@ export function useAnnotations({
   pdfPresentationRef.current = pdfPresentation;
   const bookmarkToggleRef = useRef<() => Promise<BookmarkResult>>(async () => "failed");
 
-  const decorOptions = useCallback(
-    async () => {
-      if (!isPdfRef.current) return undefined;
-      const anchors = await getLibraryManager()
-        .pdfAnchors?.all?.()
-        .catch(() => undefined);
-      return {
-        includeNotes: true,
-        pdfPresentation: pdfPresentationRef.current ?? "original",
-        anchors,
-      };
-    },
-    [],
-  );
+  const decorOptions = useCallback(async () => {
+    if (!isPdfRef.current) return undefined;
+    const anchors = await getLibraryManager()
+      .pdfAnchors?.all?.()
+      .catch(() => undefined);
+    return {
+      includeNotes: true,
+      pdfPresentation: pdfPresentationRef.current ?? "original",
+      anchors,
+    };
+  }, []);
 
   const ensureUnlocatedSub = useCallback((engine: ReaderEngine | null | undefined) => {
     if (!engine || !engine.onUnlocatedAnnotations) return;

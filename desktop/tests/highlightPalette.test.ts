@@ -143,9 +143,27 @@ describe("highlight palette", () => {
       palette: Record<string, string>;
       mode: "multiply" | "screen";
     }> = [
-      { name: "original", paper: "#ffffff", text: "#000000", palette: HIGHLIGHT_LIGHT, mode: "multiply" },
-      { name: "warm", paper: "#fff5e0", text: "#000000", palette: HIGHLIGHT_LIGHT, mode: "multiply" },
-      { name: "dim", paper: "#b8b8b8", text: "#000000", palette: HIGHLIGHT_LIGHT, mode: "multiply" },
+      {
+        name: "original",
+        paper: "#ffffff",
+        text: "#000000",
+        palette: HIGHLIGHT_LIGHT,
+        mode: "multiply",
+      },
+      {
+        name: "warm",
+        paper: "#fff5e0",
+        text: "#000000",
+        palette: HIGHLIGHT_LIGHT,
+        mode: "multiply",
+      },
+      {
+        name: "dim",
+        paper: "#b8b8b8",
+        text: "#000000",
+        palette: HIGHLIGHT_LIGHT,
+        mode: "multiply",
+      },
       { name: "night", paper: "#000000", text: "#ffffff", palette: HIGHLIGHT_DARK, mode: "screen" },
     ];
 

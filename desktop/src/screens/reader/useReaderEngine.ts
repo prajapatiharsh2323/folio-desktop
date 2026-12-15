@@ -364,7 +364,7 @@ export function useReaderEngine({
           }
         });
         if (cancelled) return;
-        if (doc.format !== "pdf" && pdfPrefsRef.current && engine.applyPdfPrefs) {
+        if (doc.format === "pdf" && pdfPrefsRef.current && engine.applyPdfPrefs) {
           await engine.applyPdfPrefs(pdfPrefsRef.current);
           await engine.applyPrefs(pdfToReadingPrefs(pdfPrefsRef.current));
         }

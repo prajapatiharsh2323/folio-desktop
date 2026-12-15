@@ -93,9 +93,11 @@ describe("PdfPrefsRepo", () => {
       await legacy.writeGlobal(DEFAULT_READING_PREFS);
       const base = await repo.global();
       for (let b = 60; b <= 95; b += 5) {
-        (repo as unknown as {
-          scheduleWriteDocOverride: (id: string, p: typeof base) => void;
-        }).scheduleWriteDocOverride("d1", { ...base, brightness: b });
+        (
+          repo as unknown as {
+            scheduleWriteDocOverride: (id: string, p: typeof base) => void;
+          }
+        ).scheduleWriteDocOverride("d1", { ...base, brightness: b });
       }
       // Before 400ms, nothing written to d1 yet
       expect(await repo.docOverride("d1")).toBeNull();
@@ -103,9 +105,11 @@ describe("PdfPrefsRepo", () => {
       expect((await repo.docOverride("d1"))?.brightness).toBe(95);
 
       // Flush writes immediately without waiting for timer
-      (repo as unknown as {
-        scheduleWriteDocOverride: (id: string, p: typeof base) => void;
-      }).scheduleWriteDocOverride("d1", { ...base, brightness: 42 });
+      (
+        repo as unknown as {
+          scheduleWriteDocOverride: (id: string, p: typeof base) => void;
+        }
+      ).scheduleWriteDocOverride("d1", { ...base, brightness: 42 });
       await (repo as unknown as { flush: () => Promise<void> }).flush();
       expect((await repo.docOverride("d1"))?.brightness).toBe(42);
     } finally {

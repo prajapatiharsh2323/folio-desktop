@@ -63,79 +63,81 @@ vi.mock("../src/pdf/pdfjsAdapter", () => ({
     };
   }),
   classifyPdfError: vi.fn(() => null),
-  createPdfViewer: vi.fn(async (opts: {
-    onPagesInit?: () => void;
-    onPageChanging?: (p: number) => void;
-    onPageRendered?: (p: number) => void;
-    onTextLayerRendered?: (p: number) => void;
-  }) => {
-    triggerEvents.onPagesInit = opts.onPagesInit ?? null;
-    triggerEvents.onPageChanging = opts.onPageChanging ?? null;
-    triggerEvents.onPageRendered = opts.onPageRendered ?? null;
-    triggerEvents.onTextLayerRendered = opts.onTextLayerRendered ?? null;
-    let currentPage = 1;
-    let scale = 1;
-    let scaleVal = "page-width";
-    let rot = 0;
-    let scroll = 0;
-    let spread = 0;
-    // Simulate async pagesinit
-    setTimeout(() => opts.onPagesInit?.(), 10);
-    const handle = {
-      get pagesCount() {
-        return 5;
-      },
-      get currentPageNumber() {
-        return currentPage;
-      },
-      set currentPageNumber(v: number) {
-        currentPage = v;
-      },
-      get currentScale() {
-        return scale;
-      },
-      set currentScale(v: number) {
-        scale = v;
-      },
-      get currentScaleValue() {
-        return scaleVal;
-      },
-      set currentScaleValue(v: string) {
-        scaleVal = v;
-        const parsed = Number(v);
-        if (Number.isFinite(parsed) && parsed > 0) scale = parsed;
-        else if (v === "page-actual") scale = 1;
-      },
-      get pagesRotation() {
-        return rot;
-      },
-      set pagesRotation(v: number) {
-        rot = v;
-      },
-      get scrollMode() {
-        return scroll;
-      },
-      set scrollMode(v: number) {
-        scroll = v;
-      },
-      get spreadMode() {
-        return spread;
-      },
-      set spreadMode(v: number) {
-        spread = v;
-      },
-      updateScale: mockUpdateScale,
-      nextPage: mockNextPage,
-      previousPage: mockPrevPage,
-      scrollPageIntoView: vi.fn(),
-      getPageElement: vi.fn(() => null),
-      clearSelection: vi.fn(),
-      update: vi.fn(),
-      destroy: mockDestroyViewer,
-    };
-    triggerEvents.handle = handle;
-    return handle;
-  }),
+  createPdfViewer: vi.fn(
+    async (opts: {
+      onPagesInit?: () => void;
+      onPageChanging?: (p: number) => void;
+      onPageRendered?: (p: number) => void;
+      onTextLayerRendered?: (p: number) => void;
+    }) => {
+      triggerEvents.onPagesInit = opts.onPagesInit ?? null;
+      triggerEvents.onPageChanging = opts.onPageChanging ?? null;
+      triggerEvents.onPageRendered = opts.onPageRendered ?? null;
+      triggerEvents.onTextLayerRendered = opts.onTextLayerRendered ?? null;
+      let currentPage = 1;
+      let scale = 1;
+      let scaleVal = "page-width";
+      let rot = 0;
+      let scroll = 0;
+      let spread = 0;
+      // Simulate async pagesinit
+      setTimeout(() => opts.onPagesInit?.(), 10);
+      const handle = {
+        get pagesCount() {
+          return 5;
+        },
+        get currentPageNumber() {
+          return currentPage;
+        },
+        set currentPageNumber(v: number) {
+          currentPage = v;
+        },
+        get currentScale() {
+          return scale;
+        },
+        set currentScale(v: number) {
+          scale = v;
+        },
+        get currentScaleValue() {
+          return scaleVal;
+        },
+        set currentScaleValue(v: string) {
+          scaleVal = v;
+          const parsed = Number(v);
+          if (Number.isFinite(parsed) && parsed > 0) scale = parsed;
+          else if (v === "page-actual") scale = 1;
+        },
+        get pagesRotation() {
+          return rot;
+        },
+        set pagesRotation(v: number) {
+          rot = v;
+        },
+        get scrollMode() {
+          return scroll;
+        },
+        set scrollMode(v: number) {
+          scroll = v;
+        },
+        get spreadMode() {
+          return spread;
+        },
+        set spreadMode(v: number) {
+          spread = v;
+        },
+        updateScale: mockUpdateScale,
+        nextPage: mockNextPage,
+        previousPage: mockPrevPage,
+        scrollPageIntoView: vi.fn(),
+        getPageElement: vi.fn(() => null),
+        clearSelection: vi.fn(),
+        update: vi.fn(),
+        destroy: mockDestroyViewer,
+      };
+      triggerEvents.handle = handle;
+      return handle;
+    },
+  ),
 }));
 
 import { PdfEngine } from "../src/reader/pdfEngine";
@@ -323,7 +325,9 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
       "light",
     );
     expect(hits).toHaveLength(2);
-    expect((hits[1] as unknown as { anchor?: { quote: string; prefix: string; suffix: string } }).anchor).toEqual({
+    expect(
+      (hits[1] as unknown as { anchor?: { quote: string; prefix: string; suffix: string } }).anchor,
+    ).toEqual({
       quote: "light",
       prefix: "alpha light beta and gamma ",
       suffix: " delta",
@@ -335,7 +339,7 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     const scrollEl = container.querySelector(".folio-pdf-scroll") as HTMLDivElement;
     Object.defineProperty(scrollEl, "clientHeight", { value: 400, configurable: true });
     scrollEl.getBoundingClientRect = () =>
-      ({ left: 0, top: 0, width: 600, height: 400, right: 600, bottom: 400 } as DOMRect);
+      ({ left: 0, top: 0, width: 600, height: 400, right: 600, bottom: 400 }) as DOMRect;
     scrollEl.scrollTop = 0;
 
     // Build a mock page 1 with two occurrences of "light" at y=100 and y=900
@@ -415,7 +419,9 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     const spy = vi.spyOn(document, "createRange").mockImplementation(() => {
       const r = origCreateRange();
       r.getClientRects = () =>
-        [{ left: 160, top: 210, width: 80, height: 20, right: 240, bottom: 230 }] as unknown as DOMRectList;
+        [
+          { left: 160, top: 210, width: 80, height: 20, right: 240, bottom: 230 },
+        ] as unknown as DOMRectList;
       return r;
     });
 
@@ -486,7 +492,9 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     const spy = vi.spyOn(document, "createRange").mockImplementation(() => {
       const r = origCreateRange();
       r.getClientRects = () =>
-        [{ left: 180, top: 210, width: 120, height: 20, right: 300, bottom: 230 }] as unknown as DOMRectList;
+        [
+          { left: 180, top: 210, width: 120, height: 20, right: 300, bottom: 230 },
+        ] as unknown as DOMRectList;
       return r;
     });
 
@@ -515,7 +523,9 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
         },
       ]);
 
-      const marker = pageEl.querySelector("button.folio-pdf-note-marker") as HTMLButtonElement | null;
+      const marker = pageEl.querySelector(
+        "button.folio-pdf-note-marker",
+      ) as HTMLButtonElement | null;
       expect(marker).not.toBeNull();
       expect(marker!.tabIndex).toBe(0);
       expect(marker!.title).toContain("Check this proof");
@@ -571,7 +581,9 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
       toString: () => "selected",
       getRangeAt: () => fakeRange,
     };
-    const selSpy = vi.spyOn(document, "getSelection").mockReturnValue(fakeSel as unknown as Selection);
+    const selSpy = vi
+      .spyOn(document, "getSelection")
+      .mockReturnValue(fakeSel as unknown as Selection);
 
     try {
       // Mid-drag: pointerdown then selectionchange should NOT emit the selection yet
@@ -640,7 +652,9 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     expect(scrollEl.scrollTop).toBe(130);
 
     // 3. Space + left-drag pan without panMode
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }));
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
+    );
     scrollEl.dispatchEvent(
       new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 200, clientY: 200 }),
     );
@@ -656,8 +670,8 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     textLayer.textContent = "";
     triggerEvents.onTextLayerRendered?.(1);
     const notices: string[] = [];
-    (engine as unknown as { onNotice?: (cb: (m: string) => void) => () => void }).onNotice?.(
-      (m) => notices.push(m),
+    (engine as unknown as { onNotice?: (cb: (m: string) => void) => () => void }).onNotice?.((m) =>
+      notices.push(m),
     );
     pageEl.dispatchEvent(
       new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100, clientY: 100 }),
@@ -683,9 +697,9 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     document.body.appendChild(container);
 
     const zooms: unknown[] = [];
-    (engine as unknown as { onZoomChange?: (cb: (z: unknown) => void) => () => void }).onZoomChange?.(
-      (z) => zooms.push(z),
-    );
+    (
+      engine as unknown as { onZoomChange?: (cb: (z: unknown) => void) => () => void }
+    ).onZoomChange?.((z) => zooms.push(z));
 
     await engine.open(container);
     const scrollEl = container.querySelector(".folio-pdf-scroll") as HTMLDivElement;
@@ -734,9 +748,9 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const tocUpdates: unknown[] = [];
-    (engine as unknown as { onTocChange?: (cb: (t: unknown[]) => void) => () => void }).onTocChange?.(
-      (t) => tocUpdates.push(t),
-    );
+    (
+      engine as unknown as { onTocChange?: (cb: (t: unknown[]) => void) => () => void }
+    ).onTocChange?.((t) => tocUpdates.push(t));
 
     await engine.open(container);
     // Must not survey all 500 pages before first paint
@@ -865,17 +879,18 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     expect(scrollEl.scrollTop).toBe(1400);
     expect(
       (
-        engine as unknown as { getIntraPagePosition?: () => { page: number; offset: number } | null }
+        engine as unknown as {
+          getIntraPagePosition?: () => { page: number; offset: number } | null;
+        }
       ).getIntraPagePosition?.(),
     ).toEqual({ page: 2, offset: 0.5 });
 
     // fit-text zoom: container width 624 - 24 = 600, text width = 300 => scale = 2.0
     await (engine as unknown as { setZoom: (z: unknown) => Promise<void> }).setZoom("fit-text");
     expect(engine.getZoom()).toBe("fit-text");
-    expect(Number((triggerEvents.handle as { currentScaleValue: string }).currentScaleValue)).toBeCloseTo(
-      2,
-      1,
-    );
+    expect(
+      Number((triggerEvents.handle as { currentScaleValue: string }).currentScaleValue),
+    ).toBeCloseTo(2, 1);
 
     await engine.destroy();
     container.remove();
@@ -895,7 +910,8 @@ describe("PdfEngine on PDFViewer (P1-2)", () => {
     };
     expect(lastCall?.pageColors).toEqual({ background: "#14161a", foreground: "#e4e7ec" });
 
-    (triggerEvents.handle as { setPageColors?: (c: unknown) => void }).setPageColors = setPageColors;
+    (triggerEvents.handle as { setPageColors?: (c: unknown) => void }).setPageColors =
+      setPageColors;
     await engine.applyPdfPrefs({ ...prefs, presentation: "original" });
     expect(setPageColors).toHaveBeenCalledWith(null);
     await engine.applyPdfPrefs({ ...prefs, presentation: "night" });

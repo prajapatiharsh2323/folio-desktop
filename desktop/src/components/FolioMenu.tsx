@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 
 export interface FolioMenuItem {
   key: string;
@@ -65,7 +71,9 @@ export function FolioMenu({
 
   useEffect(() => {
     if (!pos) return;
-    ref.current?.querySelectorAll<HTMLButtonElement>("button[role='menuitem']")[activeIndex]?.focus();
+    ref.current
+      ?.querySelectorAll<HTMLButtonElement>("button[role='menuitem']")
+      [activeIndex]?.focus();
   }, [pos, activeIndex]);
 
   /** WAI-ARIA menu keys: wrap between enabled items, Home/End to the ends. */

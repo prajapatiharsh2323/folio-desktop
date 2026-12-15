@@ -58,7 +58,13 @@ const { mockPdfPrefs, sharedPrefs, mockEngine, toasts } = vi.hoisted(() => {
       goNext: vi.fn(async () => {}),
       goPrev: vi.fn(async () => {}),
       toc: vi.fn(() => []),
-      locator: vi.fn(() => ({ location: "page-1", href: "page-1", progression: 0, page: 1, pageCount: 3 })),
+      locator: vi.fn(() => ({
+        location: "page-1",
+        href: "page-1",
+        progression: 0,
+        page: 1,
+        pageCount: 3,
+      })),
       onLocator: vi.fn(() => () => {}),
       onSelection: vi.fn(() => () => {}),
       onLink: vi.fn(() => () => {}),
@@ -204,14 +210,29 @@ describe("PDF dead and misrouted controls (P0-8)", () => {
     // UI-2: applyPrefs was called with pdfToReadingPrefs(mockPdfPrefs), never with sharedPrefs
     const expectedPdfReadingPrefs = pdfToReadingPrefs(mockPdfPrefs);
     const applyCalls = mockEngine.applyPrefs.mock.calls.map((c) => c[0]);
-    expect(applyCalls.some((p) => p.theme === expectedPdfReadingPrefs.theme && p.flow === expectedPdfReadingPrefs.flow && p.spread === expectedPdfReadingPrefs.spread)).toBe(true);
-    expect(applyCalls.some((p) => p.theme === sharedPrefs.theme && p.flow === sharedPrefs.flow)).toBe(false);
+    expect(
+      applyCalls.some(
+        (p) =>
+          p.theme === expectedPdfReadingPrefs.theme &&
+          p.flow === expectedPdfReadingPrefs.flow &&
+          p.spread === expectedPdfReadingPrefs.spread,
+      ),
+    ).toBe(true);
+    expect(
+      applyCalls.some((p) => p.theme === sharedPrefs.theme && p.flow === sharedPrefs.flow),
+    ).toBe(false);
 
     // UI-12: Ctrl+=, Ctrl+-, Ctrl+0 call zoomBy/setZoom and emit no "Text size" toast
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "=", ctrlKey: true, bubbles: true }));
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "-", ctrlKey: true, bubbles: true }));
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "0", ctrlKey: true, bubbles: true }));
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "=", ctrlKey: true, bubbles: true }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "-", ctrlKey: true, bubbles: true }),
+      );
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "0", ctrlKey: true, bubbles: true }),
+      );
     });
     expect(mockEngine.zoomBy).toHaveBeenCalledWith(1);
     expect(mockEngine.zoomBy).toHaveBeenCalledWith(-1);
@@ -243,7 +264,9 @@ describe("PDF dead and misrouted controls (P0-8)", () => {
       expect(document.documentElement.classList.contains("folio-fullscreen")).toBe(false);
 
       // Open Appearance panel and change another PDF setting (e.g. Warm presentation)
-      const appBtn = container.querySelector('button[aria-label="Appearance"]') as HTMLButtonElement | null;
+      const appBtn = container.querySelector(
+        'button[aria-label="Appearance"]',
+      ) as HTMLButtonElement | null;
       expect(appBtn).not.toBeNull();
       await act(async () => {
         appBtn!.click();
@@ -285,12 +308,16 @@ describe("PDF dead and misrouted controls (P0-8)", () => {
       expect(container.querySelector(".folio-reader-dock__page")).toBeNull();
 
       // Open Appearance panel: thumbnails must stay visible and docked
-      const appBtn = container.querySelector('button[aria-label="Appearance"]') as HTMLButtonElement | null;
+      const appBtn = container.querySelector(
+        'button[aria-label="Appearance"]',
+      ) as HTMLButtonElement | null;
       await act(async () => {
         appBtn!.click();
       });
       expect(container.querySelector(".folio-pdf-thumbnails")).not.toBeNull();
-      expect(container.querySelector(".folio-reader")?.classList.contains("has-thumbnails")).toBe(true);
+      expect(container.querySelector(".folio-reader")?.classList.contains("has-thumbnails")).toBe(
+        true,
+      );
     } finally {
       mockEngine.onLocator = origOnLocator;
       mockEngine.onLocator.mockImplementation(() => () => {});

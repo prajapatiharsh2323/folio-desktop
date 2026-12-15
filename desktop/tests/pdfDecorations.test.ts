@@ -105,11 +105,7 @@ function rect(left: number, top: number, width: number, height: number): DOMRect
 describe("PdfEngine decorations (P0-4)", () => {
   it("paints multi-line highlights separated by <br> elements (HL-1)", async () => {
     const { engine, decorations, cleanup } = makeEngineWithPageBox(
-      [
-        { tag: "span", text: "first line" },
-        { tag: "br" },
-        { tag: "span", text: "second line" },
-      ],
+      [{ tag: "span", text: "first line" }, { tag: "br" }, { tag: "span", text: "second line" }],
       { left: 0, top: 0, width: 400, height: 800 },
       () => [rect(20, 40, 100, 16), rect(20, 60, 120, 16)],
     );
@@ -225,6 +221,8 @@ describe("PdfEngine decorations (P0-4)", () => {
 
   it("uses mix-blend-mode: screen for Night presentation highlights in pdf.css (P0-6)", () => {
     const css = readFileSync(resolve(__dirname, "../src/styles/pdf.css"), "utf8");
-    expect(css).toMatch(/\.folio-pdf\[data-pdf-presentation="night"\]\s+\.folio-pdf-highlight\s*\{[^}]*mix-blend-mode:\s*screen/);
+    expect(css).toMatch(
+      /\.folio-pdf\[data-pdf-presentation="night"\]\s+\.folio-pdf-highlight\s*\{[^}]*mix-blend-mode:\s*screen/,
+    );
   });
 });

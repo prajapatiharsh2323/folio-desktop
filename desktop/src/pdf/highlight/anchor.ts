@@ -203,11 +203,7 @@ export function locateRangeInCanonical(
   const beforeRange = doc.createRange();
   beforeRange.setStart(layerRange.startContainer, layerRange.startOffset);
   beforeRange.setEnd(subRange.startContainer, subRange.startOffset);
-  const domPrefix = beforeRange
-    .toString()
-    .replace(/\s+/g, " ")
-    .replace(/^\s+/, "")
-    .toLowerCase();
+  const domPrefix = beforeRange.toString().replace(/\s+/g, " ").replace(/^\s+/, "").toLowerCase();
   beforeRange.detach?.();
   layerRange.detach?.();
 

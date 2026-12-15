@@ -18,11 +18,7 @@ import type {
   TocEntry,
 } from "./ReaderEngine";
 import type { ReadingPrefs } from "../model/types";
-import {
-  pdfToReadingPrefs,
-  type PdfReaderPrefs,
-  type PdfZoomPref,
-} from "../model/formatPrefs";
+import { pdfToReadingPrefs, type PdfReaderPrefs, type PdfZoomPref } from "../model/formatPrefs";
 import { resolveReaderTheme } from "./readerThemes";
 import { hrefForPage, pageFromHref } from "../pdf/pdfLayout";
 import { decodeLocation, MAX_DECORATION_ANCHOR_CHARS } from "./locatorCodec";
@@ -492,7 +488,12 @@ export class PdfEngine implements ReaderEngine {
   // ---- geometry -----------------------------------------------------------
 
   private handleResize(): void {
+    if (this.destroyed) return;
     this.viewerHandle?.update();
+    this.applyViewerModes();
+    if (this.zoomMode === "fit-text") {
+      void this.applyFitTextZoom();
+    }
   }
 
   private onPanDown(e: PointerEvent): void {
@@ -667,12 +668,12 @@ export class PdfEngine implements ReaderEngine {
       range.endContainer.nodeType === 1
         ? (range.endContainer as HTMLElement)
         : range.endContainer.parentElement;
-    const startPageEl = startNodeEl?.closest?.(".page[data-page-number], .folio-pdf-pagebox") as
-      | HTMLElement
-      | null;
-    const endPageEl = endNodeEl?.closest?.(".page[data-page-number], .folio-pdf-pagebox") as
-      | HTMLElement
-      | null;
+    const startPageEl = startNodeEl?.closest?.(
+      ".page[data-page-number], .folio-pdf-pagebox",
+    ) as HTMLElement | null;
+    const endPageEl = endNodeEl?.closest?.(
+      ".page[data-page-number], .folio-pdf-pagebox",
+    ) as HTMLElement | null;
     if (!startPageEl) {
       this.emitSelection(null);
       return;
@@ -743,9 +744,7 @@ export class PdfEngine implements ReaderEngine {
           const el = pageEls.get(p);
           if (!el) continue;
           const canonical =
-            (await this.session?.canonicalPageText?.(p)) ??
-            (await this.session?.pageText(p)) ??
-            "";
+            (await this.session?.canonicalPageText?.(p)) ?? (await this.session?.pageText(p)) ?? "";
           if (seq !== this.selectionSeq || this.destroyed) return;
           const captured = capturePageAnchorPart(p, el, clonedRange, canonical, this.rotation);
           if (!captured) continue;
@@ -904,9 +903,9 @@ export class PdfEngine implements ReaderEngine {
    *  ReaderScreen's fixed-position popovers are anchored in). */
   private emitDecorationHit(e: MouseEvent): boolean {
     const target = e.target as HTMLElement | null;
-    const pageEl = target?.closest?.(".page[data-page-number], .folio-pdf-pagebox") as
-      | HTMLElement
-      | null;
+    const pageEl = target?.closest?.(
+      ".page[data-page-number], .folio-pdf-pagebox",
+    ) as HTMLElement | null;
     if (!pageEl) return false;
     const page = Number(pageEl.dataset.pageNumber ?? pageEl.dataset.page);
     const entries = this.allDecorationsFor(page);
@@ -943,7 +942,9 @@ export class PdfEngine implements ReaderEngine {
     const entries = this.allDecorationsFor(page);
     if (!pageEl) return;
     const doc = pageEl.ownerDocument;
-    const textLayer = pageEl.querySelector(".textLayer, .folio-pdf-textlayer") as HTMLElement | null;
+    const textLayer = pageEl.querySelector(
+      ".textLayer, .folio-pdf-textlayer",
+    ) as HTMLElement | null;
     let decorEl = pageEl.querySelector(".folio-pdf-decorations") as HTMLElement | null;
     if (!decorEl) {
       decorEl = doc.createElement("div");
@@ -1005,7 +1006,13 @@ export class PdfEngine implements ReaderEngine {
       }
 
       // 2. Fallback: quote search in rendered text layer (without the 20-match cap).
-      if (!painted && nodes.length > 0 && decorRect && decorRect.width > 0 && decorRect.height > 0) {
+      if (
+        !painted &&
+        nodes.length > 0 &&
+        decorRect &&
+        decorRect.width > 0 &&
+        decorRect.height > 0
+      ) {
         const matches = bestQuoteOccurrence(spanTexts, entry.quote, entry.context);
         for (const match of matches) {
           const startNode = textNodeFor(nodes[match.startSpan]);
@@ -1052,9 +1059,7 @@ export class PdfEngine implements ReaderEngine {
           const x = containerRect
             ? btnRect.left + btnRect.width / 2 - containerRect.left
             : btnRect.left + btnRect.width / 2;
-          const y = containerRect
-            ? btnRect.bottom - containerRect.top
-            : btnRect.bottom;
+          const y = containerRect ? btnRect.bottom - containerRect.top : btnRect.bottom;
           this.highlightCbs.forEach((cb) => cb({ id: entry.id, group: entry.group, x, y }));
         });
         decorEl.appendChild(marker);
@@ -1147,7 +1152,9 @@ export class PdfEngine implements ReaderEngine {
     const scroll = this.scrollEl;
     const pageEl = this.viewerHandle?.getPageElement(page);
     if (!scroll || !pageEl) return false;
-    const textLayer = pageEl.querySelector(".textLayer, .folio-pdf-textlayer") as HTMLElement | null;
+    const textLayer = pageEl.querySelector(
+      ".textLayer, .folio-pdf-textlayer",
+    ) as HTMLElement | null;
     if (!textLayer) return false;
     const nodes = Array.from(textLayer.querySelectorAll("span, br")) as HTMLElement[];
     if (nodes.length === 0) return false;
@@ -1365,8 +1372,7 @@ export class PdfEngine implements ReaderEngine {
         maxX = Math.max(maxX, vx + w);
       }
       const avail = Math.max(120, (scroll.clientWidth || 800) - 24);
-      const textWidth =
-        Number.isFinite(minX) && maxX > minX ? maxX - minX : vp.width * 0.82;
+      const textWidth = Number.isFinite(minX) && maxX > minX ? maxX - minX : vp.width * 0.82;
       const scale = Math.min(4, Math.max(0.25, avail / Math.max(40, textWidth)));
       const rounded = Math.round(scale * 1000) / 1000;
       handle.currentScaleValue = String(rounded);
@@ -1437,12 +1443,13 @@ export class PdfEngine implements ReaderEngine {
     // SpreadMode: NONE = 0, ODD = 1, EVEN = 2
     // Auto shows two pages only when each stays readable (>= 85% of actual size).
     const currentPage = keepPage || 1;
-    const rawPt = this.session?.pageSize(currentPage)?.width ?? 612;
+    const size = this.session?.pageSize(currentPage);
+    const swapped = this.rotation === 90 || this.rotation === 270;
+    const rawPt = (swapped ? size?.height : size?.width) ?? 612;
     const actualCssWidth = rawPt * (96 / 72);
     const neededWidth = 2 * actualCssWidth * 0.85 + this.pageSpacing + 32;
     const wideEnough = (this.scrollEl?.clientWidth ?? 0) >= neededWidth;
-    const twoPage =
-      this.prefs.spread === "both" || (this.prefs.spread === "auto" && wideEnough);
+    const twoPage = this.prefs.spread === "both" || (this.prefs.spread === "auto" && wideEnough);
     const wantSpread = twoPage ? (this.coverFirst ? 2 : 1) : 0;
     if (handle.spreadMode !== wantSpread) handle.spreadMode = wantSpread;
 

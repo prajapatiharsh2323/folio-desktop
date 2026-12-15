@@ -205,8 +205,8 @@ export function ReaderDock({
             {chapterTitle}
           </span>
           <span className="folio-reader-dock__stats">
-            {pageInfo && (
-              onGoPage ? (
+            {pageInfo &&
+              (onGoPage ? (
                 <label className="folio-reader-dock__page" title={pageInfo.label ?? undefined}>
                   <span>Page</span>
                   <input
@@ -242,8 +242,7 @@ export function ReaderDock({
                 <span className="folio-reader-dock__page" title={pageInfo.label ?? undefined}>
                   Page {pageInfo.page} of {pageInfo.pageCount}
                 </span>
-              )
-            )}
+              ))}
             <span
               className={`folio-reader-dock__percent${finished ? " folio-reader-dock__percent--finished" : ""}`}
             >
@@ -262,7 +261,11 @@ export function ReaderDock({
         </div>
 
         {(onZoomBy || onZoomMode || onRotate) && (
-          <div className="folio-reader-dock__pdf-controls" role="group" aria-label="PDF view controls">
+          <div
+            className="folio-reader-dock__pdf-controls"
+            role="group"
+            aria-label="PDF view controls"
+          >
             {onZoomBy && (
               <>
                 <button

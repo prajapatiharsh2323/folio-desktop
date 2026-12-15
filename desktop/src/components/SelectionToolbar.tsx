@@ -37,8 +37,7 @@ function computeToolbarPos(
   const vh = typeof window !== "undefined" ? window.innerHeight : 768;
   const aboveTop = rect.top - height - MARGIN;
   const belowTop = rect.bottom + MARGIN;
-  const rawTop =
-    aboveTop < MARGIN && belowTop + height <= vh - MARGIN ? belowTop : aboveTop;
+  const rawTop = aboveTop < MARGIN && belowTop + height <= vh - MARGIN ? belowTop : aboveTop;
   const maxTop = Math.max(MARGIN, vh - height - MARGIN);
   const maxLeft = Math.max(MARGIN, vw - width - MARGIN);
   const top = Math.min(maxTop, Math.max(MARGIN, rawTop));
@@ -116,9 +115,7 @@ export function SelectionToolbar({
         type="button"
         className="folio-selection-btn"
         aria-label="Copy with citation"
-        title={
-          copyDisabled ? "Copying is not allowed for this document" : "Copy with citation"
-        }
+        title={copyDisabled ? "Copying is not allowed for this document" : "Copy with citation"}
         disabled={copyDisabled}
         onClick={onCopyCitation}
       >

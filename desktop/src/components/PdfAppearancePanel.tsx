@@ -94,13 +94,13 @@ export function PdfAppearancePanel({
     if (zoom === "fit-width" || zoom === "fit-page" || zoom === "fit-text" || zoom === "actual") {
       return zoom;
     }
+    if (Math.abs(zoom - 1) < 0.005) return "actual";
     const rounded = Math.round(zoom * 100) / 100;
     const matched = ZOOM_PERCENT_PRESETS.find((p) => Math.abs(p - rounded) < 0.005);
     return matched !== undefined ? String(matched) : "custom";
   })();
 
-  const customZoomLabel =
-    typeof zoom === "number" ? `${Math.round(zoom * 100)}%` : "Custom";
+  const customZoomLabel = typeof zoom === "number" ? `${Math.round(zoom * 100)}%` : "Custom";
 
   const handleZoomSelect = (value: string) => {
     if (value === "fit-width" || value === "fit-page" || value === "fit-text") {
@@ -155,9 +155,7 @@ export function PdfAppearancePanel({
                       {Math.round(p * 100)}%
                     </option>
                   ))}
-                  {selectValue === "custom" && (
-                    <option value="custom">{customZoomLabel}</option>
-                  )}
+                  {selectValue === "custom" && <option value="custom">{customZoomLabel}</option>}
                 </select>
                 <button
                   type="button"
@@ -178,10 +176,18 @@ export function PdfAppearancePanel({
               <span className="folio-control-value">{prefs.rotation}°</span>
             </div>
             <div className="folio-appearance__rotate-row" role="group" aria-label="Page rotation">
-              <FolioButton variant="secondary" aria-label="Rotate left" onClick={() => rotateBy(270)}>
+              <FolioButton
+                variant="secondary"
+                aria-label="Rotate left"
+                onClick={() => rotateBy(270)}
+              >
                 Rotate left
               </FolioButton>
-              <FolioButton variant="secondary" aria-label="Rotate right" onClick={() => rotateBy(90)}>
+              <FolioButton
+                variant="secondary"
+                aria-label="Rotate right"
+                onClick={() => rotateBy(90)}
+              >
                 Rotate right
               </FolioButton>
             </div>
