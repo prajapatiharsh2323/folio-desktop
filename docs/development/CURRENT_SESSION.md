@@ -37,6 +37,27 @@ missing root documents now exist. Nothing is committed.
 with `docs/design/REDESIGN-SCOPE.md` in context, capture the before-screenshots first,
 then work surface by surface; do not touch reader typography ranges.
 
+## Checkpoint — rebuilt from HEAD and reinstalled (2026-11-28)
+
+No code changed since the last build (HEAD `ed7a3a1` is docs/bookkeeping on top
+of the FT-062 code at `9d8a238`), so this is the same application rebuilt from
+the current tree and reinstalled over the existing per-user install.
+
+- **Build:** `pnpm install --frozen-lockfile` up to date (pnpm 11.9.0, Node
+  24.18.0), `tsc -b` clean, `pnpm exec tauri build --no-sign` → Vite 24.3 s,
+  Rust release **4 m 38 s**, NSIS `Folio_0.1.0_x64-setup.exe` **10,395,818
+  bytes (9.91 MiB)** at 20:05.
+- **Install:** `/S` → exit 0; `%LOCALAPPDATA%\Folio\folio-desktop.exe`
+  21,761,024 bytes (20:05:26); uninstall entry **Folio 0.1.0** under HKCU.
+  Installed exe differs from the build-tree exe by exactly the same **3 bytes**
+  (`NSIS` vs `UNK` bundle-type marker, offset 18,369,962).
+- **Launch:** window **Folio**, 47.2 MB working set; second launch exits 0 in
+  0.45 s (single-instance hand-off). Existing `%APPDATA%\Folio` profile left
+  in place; `last.json` and untracked `cover-imgs/` untouched.
+
+**Exact next action:** unchanged — the interactive checklist in
+`WINDOWS-REMAINING.md` against the installed app.
+
 ## Checkpoint — installed-build verification (2026-11-27)
 
 The 2026-11-22 NSIS artifact was installed for real on this host (Folio was
